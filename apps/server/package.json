@@ -4,10 +4,10 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler d1 migrations apply umapp --local && wrangler dev",
-    "deploy": "node scripts/deploy.mjs",
+    "deploy": "bun scripts/deploy.mjs",
     "check": "tsc --noEmit",
-    "test": "vitest run --dir test && npm run test:scripts",
-    "test:scripts": "node --test \"scripts/*.test.mjs\""
+    "test": "vitest run --dir test && bun run test:scripts",
+    "test:scripts": "bun test scripts"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.8.2",

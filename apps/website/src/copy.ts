@@ -153,7 +153,7 @@ const en = {
         icon: 'server',
         kicker: 'Cloudflare',
         title: 'Your own server',
-        body: 'npm run deploy puts Umapp’s server on Cloudflare Workers, tracks the websites of the same account with nothing to embed, and opens Umapp on your Mac to connect.',
+        body: 'bun run deploy puts Umapp’s server on Cloudflare Workers, tracks the websites of the same account with nothing to embed, and opens Umapp on your Mac to connect.',
         link: 'Deploy it',
         href: site.server as string,
       },
@@ -189,7 +189,7 @@ const en = {
       {
         value: '02',
         title: 'Connect',
-        body: 'Keep Umami Cloud or enter your server and paste a key from Settings → API keys in Umami, or run npm run deploy for Umapp’s own server, which fills both in.',
+        body: 'Keep Umami Cloud or enter your server and paste a key from Settings → API keys in Umami, or run bun run deploy for Umapp’s own server, which fills both in.',
       },
       {
         value: '03',
@@ -373,7 +373,7 @@ const zh: typeof en = {
         icon: 'server',
         kicker: 'Cloudflare',
         title: '你自己的服务端',
-        body: 'npm run deploy 会把 Umapp 服务端部署到 Cloudflare Workers，无需嵌入代码即可统计同一账号下的网站，并打开你 Mac 上的 Umapp 来连接。',
+        body: 'bun run deploy 会把 Umapp 服务端部署到 Cloudflare Workers，无需嵌入代码即可统计同一账号下的网站，并打开你 Mac 上的 Umapp 来连接。',
         link: '部署',
         href: site.serverZh,
       },
@@ -409,7 +409,7 @@ const zh: typeof en = {
       {
         value: '02',
         title: '连接',
-        body: '保留 Umami Cloud 或填入你的服务器，再粘贴在 Umami 的设置 → API 密钥中创建的密钥；或者运行 npm run deploy 部署 Umapp 自有服务端，它会帮你填好这两项。',
+        body: '保留 Umami Cloud 或填入你的服务器，再粘贴在 Umami 的设置 → API 密钥中创建的密钥；或者运行 bun run deploy 部署 Umapp 自有服务端，它会帮你填好这两项。',
       },
       {
         value: '03',

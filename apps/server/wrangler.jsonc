@@ -3,9 +3,9 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
   "d1_databases": [
-    // Found by name, without an id: `npm run deploy` creates it the first time.
+    // Found by name, without an id: `bun run deploy` creates it the first time.
     { "binding": "DB", "database_name": "umapp", "migrations_dir": "migrations" }
   ]
-  // The API key Umapp connects with is the API_KEY secret, which `npm run deploy` makes the first time; for `npm run dev`, set it in .dev.vars.
+  // The API key Umapp connects with is the API_KEY secret, which `bun run deploy` makes the first time; for `bun run dev`, set it in .dev.vars.
   // The server answers at its workers.dev address; to reach it at a custom domain as well, name that domain here, as in "vars": { "SERVER_HOSTS": "stats.example.com" }, since any other hostname is taken for a site whose route leads here.
 }

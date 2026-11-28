@@ -72,7 +72,7 @@ func (s *shell) ready(cx *core.Scope) {
 		desktop.OnReopen(cx, a.openWindow)
 		s.installMenu(cx)
 	}
-	// umapp://connect links, as npm run deploy opens, fill in the settings for the user to confirm.
+	// umapp://connect links, as bun run deploy opens, fill in the settings for the user to confirm.
 	desktop.OnOpenLinks(cx, func(links []string) {
 		if len(links) > 0 && a.openLink(links[len(links)-1]) {
 			s.showPanel()

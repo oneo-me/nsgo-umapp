@@ -1094,7 +1094,7 @@ func change(cur, prev float64) (float64, bool) {
 	return (cur - prev) / prev, true
 }
 
-// openLink fills in the settings from a link umapp://connect?endpoint=…&key=…, as npm run deploy opens, and shows them for the user to connect; it reports whether link was one. Anyone can make such a link, so it connects nothing by itself.
+// openLink fills in the settings from a link umapp://connect?endpoint=…&key=…, as bun run deploy opens, and shows them for the user to connect; it reports whether link was one. Anyone can make such a link, so it connects nothing by itself.
 func (a *app) openLink(link string) bool {
 	u, err := url.Parse(link)
 	if err != nil || u.Scheme != "umapp" || u.Host != "connect" {

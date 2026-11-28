@@ -360,7 +360,7 @@ var textsEn = i18n.NewTexts(""+
 	"Next comes the tracking code to put on the website."+
 	"On Cloudflare"+
 	"Counted from the moment it's added, with nothing to put on the website."+
-	"Run npm run deploy with a Cloudflare token to add the websites of your Cloudflare accounts here."+
+	"Run bun run deploy with a Cloudflare token to add the websites of your Cloudflare accounts here."+
 	"Another website"+
 	"Loading…"+
 	"Website settings"+
@@ -567,7 +567,7 @@ var textsZhHans = i18n.NewTexts(""+
 	"添加后会给出要放到网站上的跟踪代码。"+
 	"Cloudflare 上的网站"+
 	"添加后立即开始统计，网站上无需放任何代码。"+
-	"用 Cloudflare Token 运行 npm run deploy 后，这里就能添加你各个 Cloudflare 账号里的网站。"+
+	"用 Cloudflare Token 运行 bun run deploy 后，这里就能添加你各个 Cloudflare 账号里的网站。"+
 	"其他网站"+
 	"正在读取…"+
 	"网站设置"+
@@ -1414,7 +1414,7 @@ func CloudflareSitesHint(cx *core.Scope) string { return For(cx).CloudflareSites
 // CloudflareSitesHint is the package's CloudflareSitesHint in the language of msgs.
 func (msgs Messages) CloudflareSitesHint() string { return msgs.text(textCloudflareSitesHint) }
 
-// CloudflareNoToken says "Run npm run deploy with a Cloudflare token to add the websites of your Cloudflare accounts here."
+// CloudflareNoToken says "Run bun run deploy with a Cloudflare token to add the websites of your Cloudflare accounts here."
 // in the language the app shows under cx.
 func CloudflareNoToken(cx *core.Scope) string { return For(cx).CloudflareNoToken() }
 

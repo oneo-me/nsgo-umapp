@@ -1219,7 +1219,7 @@ func TestAddFromCloudflareNeedsAToken(t *testing.T) {
 	tt := build(t, a)
 	tt.Press("add")
 	tt.WaitUntil(5*time.Second, func() bool { return !a.cfLoading })
-	if !tt.hasText("Run npm run deploy with a Cloudflare token") || len(tt.Query("domain")) != 1 {
+	if !tt.hasText("Run bun run deploy with a Cloudflare token") || len(tt.Query("domain")) != 1 {
 		t.Errorf("texts %q", tt.Texts())
 	}
 }

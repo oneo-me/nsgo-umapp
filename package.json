@@ -3,6 +3,8 @@
   "private": true,
   "workspaces": ["apps/server"],
   "scripts": {
-    "deploy": "npm run deploy -w apps/server"
+    "deploy": "cd apps/server && bun run deploy",
+    "dev": "cd apps/server && bun run dev",
+    "test": "cd apps/server && bun run test"
   }
 }

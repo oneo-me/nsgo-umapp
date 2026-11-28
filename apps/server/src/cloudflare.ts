@@ -102,7 +102,7 @@ interface Accounts {
 }
 
 async function load(env: Env, f: typeof fetch): Promise<Accounts> {
-  if (!env.CF_API_TOKEN) throw new CloudflareError(501, "The server has no Cloudflare token: run npm run deploy to give it one.");
+  if (!env.CF_API_TOKEN) throw new CloudflareError(501, "The server has no Cloudflare token: run bun run deploy to give it one.");
   const list = await zones(env, f);
   const [byZone, websites] = await Promise.all([routes(env, f, list), websiteDomains(env)]);
   return { zones: list, routes: byZone, websites };

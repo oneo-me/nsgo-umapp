@@ -181,7 +181,7 @@ if (accountId) {
     customDomains = parseCustomDomains((await api(auth.headers, "GET", `/accounts/${accountId}/workers/domains`)).result, SCRIPT);
   } catch (e) {
     console.error(`  ✗ ${e.message}`);
-    console.error(e.advice ? `\n${e.advice}` : "\nThe Worker must know the custom domains it answers Umapp at, so it isn't deployed. Nothing has changed: run `npm run deploy` again once Cloudflare answers.");
+    console.error(e.advice ? `\n${e.advice}` : "\nThe Worker must know the custom domains it answers Umapp at, so it isn't deployed. Nothing has changed: run `bun run deploy` again once Cloudflare answers.");
     process.exit(1);
   }
 }
@@ -264,9 +264,9 @@ console.log("\n✓ Deployed. Connect Umapp with:\n");
 console.log(`  API endpoint  ${url ? url + "/api" : "your Worker's address, followed by /api"}`);
 if (key) {
   console.log(`  API key       ${key}`);
-  console.log("\n  Keep the key: Cloudflare stores it as a secret and shows it to no one, this script included. To replace it, run `npx wrangler secret put API_KEY` in apps/server.");
+  console.log("\n  Keep the key: Cloudflare stores it as a secret and shows it to no one, this script included. To replace it, run `bunx wrangler secret put API_KEY` in apps/server.");
 } else {
-  console.log("  API key       the one set before; `npx wrangler secret put API_KEY` in apps/server replaces it.");
+  console.log("  API key       the one set before; `bunx wrangler secret put API_KEY` in apps/server replaces it.");
 }
 
 /** pages is every result of a paged list of the Cloudflare API. */
@@ -335,7 +335,7 @@ async function chooseSites(sites, zones, routesByZone, options) {
 async function trackSites() {
   step("Tracking the account's sites");
   if (!accountId) {
-    console.log("  This login sees no Cloudflare account, so sites are left as they are. Sign in with `npx wrangler login` as a user of the account the sites are in, or set CLOUDFLARE_ACCOUNT_ID to it.");
+    console.log("  This login sees no Cloudflare account, so sites are left as they are. Sign in with `bunx wrangler login` as a user of the account the sites are in, or set CLOUDFLARE_ACCOUNT_ID to it.");
     return null;
   }
   const { headers } = auth;
@@ -441,7 +441,7 @@ try {
 } catch (e) {
   // The Worker is deployed whatever happens to its sites, and the endpoint and key above are already shown.
   console.error(`  ✗ Setting up the sites stopped partway: ${e.message}${e.advice ? "\n  " + e.advice : ""}`);
-  console.error("  Some websites or routes may already be changed. Run `npm run deploy` again to finish: it starts from what is there now.");
+  console.error("  Some websites or routes may already be changed. Run `bun run deploy` again to finish: it starts from what is there now.");
   process.exitCode = 1;
 }
 

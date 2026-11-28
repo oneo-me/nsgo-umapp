@@ -41,7 +41,7 @@ export function describeInactive(zone) {
 export function permissionAdvice(status, errors) {
   const codes = new Set((errors ?? []).map((e) => e?.code));
   if (status !== 401 && status !== 403 && !codes.has(10000) && !codes.has(9109)) return "";
-  return "The sites need the permissions Zone Read and Workers Routes Edit: sign in with `npx wrangler login`, whose login has both, or give the API token both, then run `npm run deploy` again.";
+  return "The sites need the permissions Zone Read and Workers Routes Edit: sign in with `bunx wrangler login`, whose login has both, or give the API token both, then run `bun run deploy` again.";
 }
 
 /** parseCustomDomains are the hostnames of GET /accounts/:id/workers/domains results that the Worker named script answers at as its own, lowercased. */
