@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -392,21 +393,57 @@ func onlineCount(now int, n num, size core.Points, live, quiet func() core.Color
 }
 
 // favicon is a website's icon from the service Umami shows them from, at a
-// size, or a globe where it has none.
+// size, with a globe in its place until it loads and where it has none.
 func favicon(cx *core.Scope, domain string, size core.Points) core.Node {
 	colors := ui.ColorsOf(cx)
 	host := faviconHost(domain)
-	failed := core.NewSignal(cx, host == "")
+	state := faviconFailed
+	if host != "" {
+		state = faviconLoading
+		if v, ok := faviconStates.Load(host); ok {
+			state = v.(faviconState)
+		}
+	}
+	shown := core.NewSignal(cx, state)
+	settle := func(s faviconState) {
+		faviconStates.Store(host, s)
+		shown.Set(s)
+	}
+	box := core.Style{Width: core.Pt(size), Height: core.Pt(size)}
+	image := box
+	image.Position, image.Top, image.Left = core.Absolute, core.Pt(0), core.Pt(0)
 	return core.View{Style: core.Style{Width: core.Pt(size), Height: core.Pt(size), FlexShrink: 0,
 		AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
-		Children: []core.Node{core.Show{When: failed.Get,
-			Then: func(*core.Scope) core.Node { return ui.Icon(lucide.Globe, size*0.85, colors.Faint) },
-			Else: func(*core.Scope) core.Node {
-				return core.Image{Source: core.ImageSource{URI: "https://icons.duckduckgo.com/ip3/" + host + ".ico"},
-					ResizeMode: core.Contain, Style: core.Style{Width: core.Pt(size), Height: core.Pt(size)},
-					OnError: func(error) { failed.Set(true) }}
-			}}}}
+		Children: []core.Node{
+			core.Show{When: func() bool { return shown.Get() != faviconLoaded },
+				Then: func(*core.Scope) core.Node { return ui.Icon(lucide.Globe, size*0.85, colors.Faint) }},
+			core.Show{When: func() bool { return shown.Get() != faviconFailed },
+				Then: func(*core.Scope) core.Node {
+					return core.Image{Source: core.ImageSource{URI: "https://icons.duckduckgo.com/ip3/" + host + ".ico"},
+						ResizeMode: core.Contain,
+						StyleFunc: func() core.Style {
+							s := image
+							if shown.Get() != faviconLoaded {
+								s.Opacity = core.Alpha(0)
+							}
+							return s
+						},
+						OnLoad:  func(core.Size) { settle(faviconLoaded) },
+						OnError: func(error) { settle(faviconFailed) }}
+				}}}}
 }
+
+// faviconState is how far a host's icon has come, remembered across
+// views so one already loaded or missing shows at once.
+type faviconState uint8
+
+const (
+	faviconLoading faviconState = iota
+	faviconLoaded
+	faviconFailed
+)
+
+var faviconStates sync.Map // host → faviconState
 
 // faviconHost is the host of a website's domain or a referrer, which may
 // come with a scheme or a path; empty for none.

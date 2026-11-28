@@ -8,6 +8,7 @@
 - Choose a website of the Cloudflare accounts before Add adds it, and the account to add to even when there is one.
 - Show the menu bar's panel on Liquid Glass.
 - Scroll the window's sidebar when its websites outgrow it.
+- Show a globe in place of a website's icon while it loads, so one that fails to load no longer flickers.
 - Show NSGo's own scroll bars, which appear under the pointer and drag, in place of thin ones drawn over them.
 - Stop the window opened from the panel's bar closing at the first click in it.
 - Ask before deleting a website inside the panel, whose system alert hid it and could not be answered.
