@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 - Connect several Umami servers and keys at once under Accounts in settings, their websites in one list and each account's under its own page.
+- Show the window's sidebar over the system's sidebar material.
+- Show the menu bar's panel on Liquid Glass.
 - Scroll the window's sidebar when its websites outgrow it.
 - Show NSGo's own scroll bars, which appear under the pointer and drag, in place of thin ones drawn over them.
 - Stop the window opened from the panel's bar closing at the first click in it.

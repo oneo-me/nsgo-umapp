@@ -121,7 +121,7 @@ func (s *shell) installMenu(cx *core.Scope) {
 
 func (s *shell) createTray(cx *core.Scope) {
 	s.panel = desktop.OpenPanel(cx, desktop.PanelOptions{Width: panelWidth, Height: panelHeight, HideOnBlur: true,
-		Material: desktop.WindowMaterialPopover}, s.a.root)
+		Material: desktop.WindowMaterialNone}, s.a.panelRoot)
 	if s.panel == nil {
 		// No panels here, as on iOS: the panel's content fills the app,
 		// and loads again as the app comes back on numbers gone stale.
@@ -191,7 +191,7 @@ func (s *shell) openWindow(cx *core.Scope) {
 	// The app's scope owns the window: opened from the panel's bar, the page's region running then would close it as it builds again.
 	cx.Run(func() {
 		s.window = desktop.OpenWindow(cx, desktop.WindowOptions{Title: s.a.msgs().AppName(), Key: "main",
-			Width: windowWidth, Height: windowHeight,
+			Width: windowWidth, Height: windowHeight, Material: desktop.WindowMaterialSidebar,
 			Constraints: desktop.WindowConstraints{MinWidth: 860, MinHeight: 480}}, s.a.windowRoot)
 	})
 	if s.window == nil {

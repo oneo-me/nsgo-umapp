@@ -33,7 +33,7 @@ func (a *app) root(cx *core.Scope) core.Node {
 	}
 	return core.View{Style: style,
 		StyleFunc: func() core.Style {
-			if desktop.ShowsMaterial(cx) {
+			if seeThrough(cx) {
 				return core.Style{Color: colors.Text()}
 			}
 			return core.Style{Background: colors.Surface(), Color: colors.Text()}
@@ -136,11 +136,28 @@ func bar(cx *core.Scope, children ...core.Node) core.Node {
 		Children:  children}
 }
 
+// glassKey says the page is over the panel's glass layer.
+var glassKey = core.NewKey("glass", false)
+
+// panelRoot is the panel: a layer of Liquid Glass, or a blur of what is behind it before macOS 26, under its pages.
+func (a *app) panelRoot(cx *core.Scope) core.Node {
+	glassKey.Provide(cx, true)
+	colors := ui.ColorsOf(cx)
+	glass := core.View{TestID: "glass",
+		Style: core.Style{Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0),
+			PointerEvents: core.PointerEventsNone, BackdropFilters: []core.Filter{core.Blur(24)}, GlassEffect: core.GlassRegular},
+		StyleFunc: func() core.Style { return core.Style{Background: ui.Alpha(colors.Surface(), 0.12)} }}
+	return core.View{Style: ui.FillRest, Children: []core.Node{glass, a.root(cx)}}
+}
+
+// seeThrough reports whether what is behind the page shows through it: a window material, or the panel's glass.
+func seeThrough(cx *core.Scope) bool { return glassKey.Use(cx) || desktop.ShowsMaterial(cx) }
+
 // edgeColor is what a scroll view's content fades into at its edges: the
-// panel's surface, or nothing over the material, which the page's color
+// panel's surface, or nothing over the material or glass, which the page's color
 // would show as a glow on.
 func edgeColor(cx *core.Scope) func() core.Color {
-	if desktop.ShowsMaterial(cx) {
+	if seeThrough(cx) {
 		return ui.Fixed(core.Transparent)
 	}
 	return ui.ColorsOf(cx).Surface
