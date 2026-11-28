@@ -189,17 +189,11 @@ func (f *fake) trackSite(_ context.Context, domain string) (website, error) {
 
 func testApp(t *testing.T, f *fake) *app {
 	t.Helper()
-	cfg := config{Endpoint: cloudEndpoint, Key: "api_test"}
-	var src source
-	if f != nil {
-		src = f
-	}
-	a := newApp(cfg, src)
+	cfg := config{Accounts: []account{{ID: "main", Endpoint: cloudEndpoint, Key: "api_test"}}}
 	if f == nil {
-		a.cfg.Key = ""
-		a.page = pageSettings
-		a.resetSettings()
+		cfg.Accounts = nil
 	}
+	a := newApp(cfg, func(string, string) source { return f })
 	loc := time.FixedZone("CST", 8*3600)
 	a.now = func() time.Time { return time.Date(2026, 10, 12, 15, 20, 0, 0, loc) }
 	return a
@@ -366,7 +360,8 @@ func TestOnboarding(t *testing.T) {
 
 	f := newFake()
 	f.keyErr = true
-	connect := func() { a.connect(func(string, string) source { return f }) }
+	a.newSource = func(string, string) source { return f }
+	connect := a.connect
 	a.editKey = "api_wrong"
 	connect()
 	tt.WaitUntil(2*time.Second, func() bool { return a.connectErr != "" })
@@ -457,7 +452,7 @@ func TestPhone(t *testing.T) {
 	if tt.hasText("Visitors online") || tt.hasText("Check for Updates…") {
 		t.Errorf("settings offer the menu bar's options: %q", tt.Texts())
 	}
-	if !tt.hasText("Language") || !tt.hasText("Disconnect") {
+	if !tt.hasText("Language") || !tt.hasText("Add Account") {
 		t.Errorf("texts %q", tt.Texts())
 	}
 }
@@ -768,6 +763,7 @@ func TestDeleteWebsite(t *testing.T) {
 	a.refresh()
 	tt := build(t, a)
 	tt.Press("settings")
+	tt.Press("account-main")
 	tt.Press("manage-b")
 	if a.page != pageManage || a.managed.ID != "b" {
 		t.Fatalf("page %v, managed %+v", a.page, a.managed)
@@ -785,7 +781,7 @@ func TestDeleteWebsite(t *testing.T) {
 	if a.site("b") != nil || slices.ContainsFunc(f.sites, func(w website) bool { return w.ID == "b" }) {
 		t.Error("the website is still there")
 	}
-	if a.page != pageSettings || tt.hasText("Personal blog") {
+	if a.page != pageAccount || tt.hasText("Personal blog") {
 		t.Errorf("page %v, texts %q", a.page, tt.Texts())
 	}
 }
@@ -805,19 +801,30 @@ func TestNoWebsites(t *testing.T) {
 	}
 }
 
-func TestSettingsListsWebsites(t *testing.T) {
-	a := testApp(t, newFake())
+func TestAccountListsItsWebsites(t *testing.T) {
+	a, _, _ := twoAccounts(t)
 	a.refresh()
 	tt := build(t, a)
+	tt.WaitUntil(2*time.Second, func() bool { return a.loading == 0 })
 	tt.Press("settings")
-	for _, s := range []string{"Acme Docs", "docs.acme.dev", "Status", "Add website"} {
-		if !tt.hasText(s) {
-			t.Errorf("no %q in %q", s, tt.Texts())
-		}
+	if tt.hasText("Acme Docs") || tt.hasText("Shop") {
+		t.Errorf("the settings list websites: %q", tt.Texts())
+	}
+	tt.Press("account-own")
+	if !tt.hasText("Shop") || !tt.hasText("Add website") || tt.hasText("Acme Docs") {
+		t.Errorf("texts %q", tt.Texts())
+	}
+	tt.Press("manage-x")
+	if a.page != pageManage || a.managed.ID != "x" {
+		t.Fatalf("page %v, managed %+v", a.page, a.managed)
+	}
+	tt.Press("back")
+	if a.page != pageAccount || a.editAcct != "own" {
+		t.Fatalf("back to page %v, account %q", a.page, a.editAcct)
 	}
 	tt.Press("settings-add")
-	if a.page != pageAdd {
-		t.Errorf("page %v", a.page)
+	if a.page != pageAdd || a.addAcct != "own" {
+		t.Errorf("page %v, adding to %q", a.page, a.addAcct)
 	}
 }
 
@@ -915,6 +922,7 @@ func TestManageAutoTrackedWebsite(t *testing.T) {
 	a.refresh()
 	tt := build(t, a)
 	tt.Press("settings")
+	tt.Press("account-main")
 	tt.Press("manage-a")
 	tt.WaitUntil(5*time.Second, func() bool { return a.checked })
 	if !tt.hasText("Added automatically") || tt.hasText("<script") {
@@ -944,18 +952,26 @@ func TestOpenConnectLink(t *testing.T) {
 		t.Fatal("the link was refused")
 	}
 	tt.Settle()
-	if a.page != pageSettings || a.editEndpoint != "https://umapp-server.example.workers.dev/api" || a.editKey != "umapp_abc" {
-		t.Fatalf("page %v, endpoint %q, key %q", a.page, a.editEndpoint, a.editKey)
+	if a.page != pageAccount || a.editAcct != "" || a.editEndpoint != "https://umapp-server.example.workers.dev/api" || a.editKey != "umapp_abc" {
+		t.Fatalf("page %v, account %q, endpoint %q, key %q", a.page, a.editAcct, a.editEndpoint, a.editKey)
 	}
-	if a.cfg.Key != "api_test" || a.cfg.Endpoint != cloudEndpoint {
+	if len(a.cfg.Accounts) != 1 || a.cfg.Accounts[0].Key != "api_test" {
 		t.Errorf("a link changed the saved settings: %+v", a.cfg)
 	}
-	if !tt.hasText("Filled in from a link") || !tt.hasText("Save") {
+	if !tt.hasText("Filled in from a link") || !tt.hasText("Connect") {
 		t.Errorf("texts %q", tt.Texts())
 	}
 	tt.Press("back")
-	if a.fromLink || a.editKey != "api_test" {
-		t.Errorf("leaving settings kept the link: fromLink %v, key %q", a.fromLink, a.editKey)
+	if a.fromLink || a.editKey != "" || a.page != pageSettings {
+		t.Errorf("leaving the account kept the link: fromLink %v, key %q, page %v", a.fromLink, a.editKey, a.page)
+	}
+
+	// A link to a server the app reads gives its account the new key.
+	if !a.openLink("umapp://connect?endpoint=https%3A%2F%2Fapi.umami.is%2Fv1&key=api_new") {
+		t.Fatal("the link was refused")
+	}
+	if a.page != pageAccount || a.editAcct != "main" || a.editKey != "api_new" {
+		t.Errorf("page %v, account %q, key %q", a.page, a.editAcct, a.editKey)
 	}
 }
 
@@ -1301,5 +1317,162 @@ func TestClientDeleteWarning(t *testing.T) {
 	body = ""
 	if warning, err := cl.deleteWebsite(context.Background(), "w"); err != nil || warning != "" {
 		t.Errorf("an empty answer: %q, %v", warning, err)
+	}
+}
+
+// twoAccounts is an app reading two servers, each with websites of its own.
+func twoAccounts(t *testing.T) (*app, *fake, *fake) {
+	t.Helper()
+	cloud, own := newFake(), newFake()
+	own.ownServer = true
+	own.sites = []website{{ID: "x", Name: "Shop", Domain: "shop.example"}}
+	own.scale = map[string]float64{"x": 60}
+	a := testApp(t, cloud)
+	a.newSource = func(endpoint, _ string) source {
+		if endpoint == cloudEndpoint {
+			return cloud
+		}
+		return own
+	}
+	a.cfg.Accounts = append(a.cfg.Accounts, account{ID: "own", Endpoint: "https://umapp.example/api", Key: "umapp_k"})
+	a.sources["own"] = own
+	return a, cloud, own
+}
+
+func TestAccountsShowTogether(t *testing.T) {
+	a, _, own := twoAccounts(t)
+	a.refresh()
+	tt := build(t, a)
+	tt.WaitUntil(2*time.Second, func() bool { return a.loading == 0 })
+	if len(a.sites) != 6 || a.site("x") == nil || a.site("x").acct != "own" || a.site("a").acct != "main" {
+		t.Fatalf("sites %q", names(a.sites))
+	}
+	if !tt.hasText("Shop") {
+		t.Errorf("texts %q", tt.Texts())
+	}
+	// Each website's page reads its own account.
+	a.openSite("x")
+	tt.Settle()
+	if len(tt.Query("open")) != 0 {
+		t.Error("the own server's website is offered Umami's dashboard")
+	}
+	a.back()
+	a.openSite("a")
+	tt.Settle()
+	if len(tt.Query("open")) == 0 {
+		t.Error("Umami Cloud's website isn't offered its dashboard")
+	}
+
+	// An account that fails keeps its websites, beside the others'.
+	own.err = errors.New("down")
+	a.refresh()
+	tt.WaitUntil(2*time.Second, func() bool { return a.loading == 0 })
+	if a.site("x") == nil || a.site("a") == nil || a.listErr == nil {
+		t.Errorf("sites %q, error %v", names(a.sites), a.listErr)
+	}
+}
+
+func TestAddAccount(t *testing.T) {
+	a := testApp(t, newFake())
+	own := newFake()
+	own.sites = []website{{ID: "x", Name: "Shop", Domain: "shop.example"}}
+	a.newSource = func(string, string) source { return own }
+	var saved config
+	a.changed = func(cfg config) { saved = cfg }
+	a.refresh()
+	tt := build(t, a)
+	tt.Press("settings")
+	tt.Press("add-account")
+	if a.page != pageAccount || a.editAcct != "" || !tt.hasText("Add Account") {
+		t.Fatalf("page %v, texts %q", a.page, tt.Texts())
+	}
+	tt.Clear("endpoint")
+	tt.Type("endpoint", "umapp.example")
+	tt.Type("key", "umapp_k")
+	tt.Press("connect")
+	tt.WaitUntil(2*time.Second, func() bool { return len(a.cfg.Accounts) == 2 && a.loading == 0 })
+	if a.page != pageSettings || len(saved.Accounts) != 2 || saved.Accounts[1].Endpoint != "https://umapp.example/api" {
+		t.Fatalf("page %v, accounts %+v", a.page, saved.Accounts)
+	}
+	if a.site("x") == nil || a.site("a") == nil {
+		t.Errorf("sites %q", names(a.sites))
+	}
+	if !tt.hasText("umapp.example") {
+		t.Errorf("texts %q", tt.Texts())
+	}
+
+	// Disconnecting one account keeps the other's websites.
+	id := a.cfg.Accounts[1].ID
+	tt.Press("account-" + id)
+	if a.page != pageAccount || a.editAcct != id || !tt.hasText("Save") && !tt.hasText("Disconnect") {
+		t.Fatalf("page %v, texts %q", a.page, tt.Texts())
+	}
+	tt.Press("disconnect")
+	tt.WaitUntil(2*time.Second, func() bool { return a.loading == 0 })
+	if len(a.cfg.Accounts) != 1 || a.site("x") != nil || a.site("a") == nil || a.page != pageSettings {
+		t.Errorf("accounts %+v, sites %q, page %v", a.cfg.Accounts, names(a.sites), a.page)
+	}
+
+	// The last one gone, the app asks to connect again.
+	a.disconnect("main")
+	tt.Settle()
+	if a.configured() || len(a.sites) != 0 || !tt.hasText("Connect to Umami") {
+		t.Errorf("texts %q", tt.Texts())
+	}
+}
+
+func TestAddAccountTwiceKeepsOne(t *testing.T) {
+	a := testApp(t, newFake())
+	a.refresh()
+	tt := build(t, a)
+	a.openAccount("")
+	a.editKey = "api_test"
+	a.connect()
+	tt.WaitUntil(2*time.Second, func() bool { return !a.connecting && a.loading == 0 })
+	if len(a.cfg.Accounts) != 1 || a.page != pageSettings {
+		t.Errorf("accounts %+v, page %v", a.cfg.Accounts, a.page)
+	}
+}
+
+func TestAddWebsiteToAnAccount(t *testing.T) {
+	a, cloud, own := twoAccounts(t)
+	own.cf = []cfSite{{Domain: "blog.example", Account: "Me"}}
+	a.refresh()
+	tt := build(t, a)
+	tt.WaitUntil(2*time.Second, func() bool { return a.loading == 0 })
+	a.openSite("x")
+	a.startAdd()
+	tt.Settle()
+	if a.addAcct != "own" {
+		t.Fatalf("adding from the own server's website adds to %q", a.addAcct)
+	}
+	tt.WaitUntil(2*time.Second, func() bool { return !a.cfLoading })
+	if !tt.hasText("blog.example") {
+		t.Errorf("the own server's Cloudflare websites aren't offered: %q", tt.Texts())
+	}
+	a.setAddAccount("main")
+	tt.Settle()
+	if tt.hasText("blog.example") {
+		t.Error("Umami Cloud offers the own server's Cloudflare websites")
+	}
+	tt.Type("domain", "new.acme.dev")
+	tt.Press("add-website")
+	tt.WaitUntil(2*time.Second, func() bool { return a.page == pageManage && a.loading == 0 })
+	if a.managed.acct != "main" || !slices.ContainsFunc(cloud.sites, func(w website) bool { return w.Domain == "new.acme.dev" }) ||
+		slices.ContainsFunc(own.sites, func(w website) bool { return w.Domain == "new.acme.dev" }) {
+		t.Errorf("managed %+v", a.managed)
+	}
+}
+
+func TestConfigMigrates(t *testing.T) {
+	cfg := config{Endpoint: "https://umami.example/api", Key: "api_old"}
+	cfg.migrate()
+	if len(cfg.Accounts) != 1 || cfg.Accounts[0] != (account{ID: legacyAccount, Endpoint: "https://umami.example/api", Key: "api_old"}) || cfg.Key != "" || cfg.Endpoint != "" {
+		t.Errorf("%+v", cfg)
+	}
+	none := config{Endpoint: cloudEndpoint}
+	none.migrate()
+	if len(none.Accounts) != 0 {
+		t.Errorf("an endpoint without a key made an account: %+v", none)
 	}
 }

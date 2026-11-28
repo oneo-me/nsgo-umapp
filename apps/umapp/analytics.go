@@ -11,7 +11,7 @@ func pagePath(p page) string {
 	switch p {
 	case pageSite:
 		return "/site"
-	case pageSettings:
+	case pageSettings, pageAccount:
 		return "/settings"
 	case pageAdd:
 		return "/add"

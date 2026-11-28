@@ -136,6 +136,8 @@ type website struct {
 	Domain string `json:"domain"`
 	// AutoTrack is set by Umapp's server for a website it tracks through its Cloudflare routes, which needs no tracker embedded; Umami never sets it.
 	AutoTrack bool `json:"autoTrack,omitempty"`
+	// acct is the ID of the account the app read the website from.
+	acct string
 }
 
 // websites returns every website the key can see, its teams' included.

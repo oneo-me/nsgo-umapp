@@ -33,10 +33,10 @@ func (a *app) manageSite(id string) {
 
 // checkInstall looks for the managed website's views of the last day, which show its tracking code at work.
 func (a *app) checkInstall() {
-	if a.checking || a.src == nil {
+	if a.checking || a.sourceOf(a.managed.acct) == nil {
 		return
 	}
-	id, src := a.managed.ID, a.src
+	id, src := a.managed.ID, a.sourceOf(a.managed.acct)
 	to := a.now()
 	a.checking, a.checkErr = true, ""
 	a.invalidate()
@@ -66,14 +66,14 @@ func (a *app) siteDirty() bool {
 // saveWebsite saves the manage page's name and domain.
 func (a *app) saveWebsite() {
 	domain := bareDomain(a.siteDomain)
-	if a.saving || domain == "" || !a.siteDirty() || a.src == nil {
+	if a.saving || domain == "" || !a.siteDirty() || a.sourceOf(a.managed.acct) == nil {
 		return
 	}
 	name := strings.TrimSpace(a.siteName)
 	if name == "" {
 		name = domain
 	}
-	id, src := a.managed.ID, a.src
+	id, acct, src := a.managed.ID, a.managed.acct, a.sourceOf(a.managed.acct)
 	a.saving, a.saveErr = true, ""
 	a.invalidate()
 	a.spawn(func() {
@@ -89,6 +89,7 @@ func (a *app) saveWebsite() {
 				a.saveErr = err.Error()
 				return
 			}
+			w.acct = acct
 			a.managed = w
 			a.siteName, a.siteDomain = w.Name, w.Domain
 			if s := a.site(id); s != nil {
@@ -153,10 +154,10 @@ func (a *app) confirmDeleteSite(cx *core.Scope, id string) {
 }
 
 func (a *app) deleteSite(cx *core.Scope, w website) {
-	if a.deleting || a.src == nil {
+	src := a.sourceOf(w.acct)
+	if a.deleting || src == nil {
 		return
 	}
-	src := a.src
 	a.deleting = true
 	a.invalidate()
 	a.spawn(func() {
@@ -182,10 +183,10 @@ func (a *app) deleteSite(cx *core.Scope, w website) {
 }
 
 func (a *app) deleteWebsite(cx *core.Scope) {
-	if a.deleting || a.src == nil {
+	if a.deleting || a.sourceOf(a.managed.acct) == nil {
 		return
 	}
-	id, src := a.managed.ID, a.src
+	id, src := a.managed.ID, a.sourceOf(a.managed.acct)
 	a.deleting, a.saveErr = true, ""
 	a.invalidate()
 	a.spawn(func() {

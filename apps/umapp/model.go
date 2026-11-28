@@ -43,6 +43,9 @@ type cfSite struct {
 	Unavailable string `json:"unavailable"`
 }
 
+// errNoAccount says the account a website was read from is gone.
+var errNoAccount = errors.New("no such account")
+
 // errNoCloudflare says Umapp's server has no Cloudflare token to list the accounts' websites with.
 var errNoCloudflare = errors.New("no Cloudflare token")
 
@@ -186,22 +189,24 @@ const (
 	pageSettings
 	pageAdd
 	pageManage
+	pageAccount
 )
 
 // app is the state of the panel. Everything in it is read and changed on
 // the main thread: work in other goroutines posts its results back with
 // post.
 type app struct {
-	cfg     config
-	cfgDir  string
-	src     source
-	tz      string
-	now     func() time.Time
-	post    func(func())     // runs a function on the main thread, then redraws
-	spawn   func(func())     // starts work in the background
-	changed func(cfg config) // the config changed: save it, update the tray
-	onLive  func(n int)      // the count of visitors online changed
-	quit    func()
+	cfg config
+	// sources read each account of cfg, by its ID; newSource makes one for an endpoint and key.
+	sources   map[string]source
+	newSource func(endpoint, key string) source
+	tz        string
+	now       func() time.Time
+	post      func(func())     // runs a function on the main thread, then redraws
+	spawn     func(func())     // starts work in the background
+	changed   func(cfg config) // the config changed: save it, update the tray
+	onLive    func(n int)      // the count of visitors online changed
+	quit      func()
 
 	page     page
 	open     string // the ID of the site its page shows
@@ -215,7 +220,8 @@ type app struct {
 	selected int // the bucket the pointer is over in the site's chart, or -1
 	liveSeq  int // increments with each load of who is on the site's page now
 
-	// The settings' fields, until saved.
+	// The account form's fields, until saved, and the ID of the account it edits, or "" for a new one.
+	editAcct     string
 	editEndpoint string
 	editKey      string
 	connecting   bool
@@ -223,7 +229,8 @@ type app struct {
 	// fromLink says the fields were filled in from a umapp://connect link, which the user confirms by connecting.
 	fromLink bool
 
-	// The add page's fields.
+	// The add page's fields, and the ID of the account it adds to.
+	addAcct   string
 	addName   string
 	addDomain string
 	adding    bool
@@ -280,21 +287,26 @@ type app struct {
 	revision uint64
 }
 
-func newApp(cfg config, src source) *app {
+func newApp(cfg config, newSource func(endpoint, key string) source) *app {
 	a := &app{
-		cfg:      cfg,
-		src:      src,
-		tz:       localZone(),
-		now:      time.Now,
-		post:     func(fn func()) { fn() },
-		spawn:    func(fn func()) { fn() },
-		changed:  func(config) {},
-		onLive:   func(int) {},
-		quit:     func() {},
-		selected: -1,
+		cfg:       cfg,
+		sources:   map[string]source{},
+		newSource: newSource,
+		tz:        localZone(),
+		now:       time.Now,
+		post:      func(fn func()) { fn() },
+		spawn:     func(fn func()) { fn() },
+		changed:   func(config) {},
+		onLive:    func(int) {},
+		quit:      func() {},
+		selected:  -1,
 
 		readLogin: func(done func(bool)) { done(false) },
 		setLogin:  func(bool) {},
+	}
+	a.cfg.migrate()
+	for _, ac := range a.cfg.Accounts {
+		a.sources[ac.ID] = newSource(ac.Endpoint, ac.Key)
 	}
 	a.cfg.Range = min(max(a.cfg.Range, 0), len(spans)-1)
 	if a.cfg.Sort != sortByViews && a.cfg.Sort != sortByName {
@@ -348,7 +360,29 @@ func (a *app) setLanguage(lang string) {
 	a.commitCfg()
 }
 
-func (a *app) configured() bool { return a.src != nil && a.cfg.Key != "" }
+func (a *app) configured() bool { return len(a.cfg.Accounts) > 0 }
+
+// account is the account with id, or nil.
+func (a *app) account(id string) *account {
+	for i := range a.cfg.Accounts {
+		if a.cfg.Accounts[i].ID == id {
+			return &a.cfg.Accounts[i]
+		}
+	}
+	return nil
+}
+
+// sourceOf is what reads the account with id, or nil.
+func (a *app) sourceOf(id string) source { return a.sources[id] }
+
+// dashboardOf is the page of w in Umami's own interface, or "" where its server has none.
+func (a *app) dashboardOf(w website) string {
+	ac, src := a.account(w.acct), a.sourceOf(w.acct)
+	if ac == nil || src == nil || !src.hasDashboard() {
+		return ""
+	}
+	return dashboardURL(ac.Endpoint, w.ID)
+}
 
 func (a *app) span() span { return spans[a.cfg.Range] }
 
@@ -425,48 +459,68 @@ func (a *app) liveTotal() int {
 	return n
 }
 
-// refresh loads the list of websites, then each one's numbers for the range
+// refresh loads the list of websites of every account, then each one's numbers for the range
 // shown.
 func (a *app) refresh() {
 	if !a.configured() {
 		return
 	}
 	a.gen++
-	gen, src := a.gen, a.src
+	gen := a.gen
+	type reader struct {
+		id  string
+		src source
+	}
+	var readers []reader
+	for _, ac := range a.cfg.Accounts {
+		if src := a.sourceOf(ac.ID); src != nil {
+			readers = append(readers, reader{ac.ID, src})
+		}
+	}
 	sp := a.span()
 	from, to, buckets := sp.window(a.now())
 	a.buckets = buckets
+	a.listErr = nil
 	a.loading++
 	a.invalidate()
 	a.spawn(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		list, err := src.websites(ctx)
+		// Every account's list first, merged at once, then each website's numbers.
+		lists := make([][]website, len(readers))
+		errs := make([]error, len(readers))
+		var wg sync.WaitGroup
+		for i, r := range readers {
+			wg.Add(1)
+			go func() { defer wg.Done(); lists[i], errs[i] = r.src.websites(ctx) }()
+		}
+		wg.Wait()
 		a.post(func() {
 			if gen != a.gen {
-				a.loading--
 				return
 			}
-			a.listErr = err
-			if err != nil {
-				a.loading--
-				return
+			for i, r := range readers {
+				if errs[i] != nil {
+					// The account's websites stay as they were.
+					if a.listErr == nil {
+						a.listErr = errs[i]
+					}
+					continue
+				}
+				a.merge(r.id, lists[i])
 			}
-			a.merge(list)
 		})
-		if err != nil {
-			return
-		}
-		var wg sync.WaitGroup
 		limit := make(chan struct{}, 6)
-		for _, w := range list {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				limit <- struct{}{}
-				defer func() { <-limit }()
-				a.loadSite(ctx, src, gen, w.ID, sp, from, to, buckets)
-			}()
+		for i, r := range readers {
+			for _, w := range lists[i] {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					limit <- struct{}{}
+					defer func() { <-limit }()
+					a.loadSite(ctx, r.src, gen, w.ID, sp, from, to, buckets)
+				}()
+			}
 		}
 		wg.Wait()
 		a.post(func() {
@@ -482,14 +536,18 @@ func (a *app) refresh() {
 	}
 }
 
-// merge keeps the sites the server listed, and what is known of them.
-func (a *app) merge(list []website) {
-	sites := make([]*site, 0, len(list))
+// merge keeps the sites the server of account acct listed, and what is known of them, beside the other accounts' sites. A website another account lists already shows once.
+func (a *app) merge(acct string, list []website) {
+	sites := slices.DeleteFunc(slices.Clone(a.sites), func(s *site) bool { return s.acct == acct })
 	for _, w := range list {
 		s := a.site(w.ID)
+		if s != nil && s.acct != acct {
+			continue
+		}
 		if s == nil {
 			s = &site{}
 		}
+		w.acct = acct
 		s.website = w
 		sites = append(sites, s)
 	}
@@ -548,10 +606,10 @@ func (a *app) refreshActive() {
 	if !a.configured() || len(a.sites) == 0 {
 		return
 	}
-	src := a.src
 	ids := make([]string, len(a.sites))
+	srcs := make([]source, len(a.sites))
 	for i, s := range a.sites {
-		ids[i] = s.ID
+		ids[i], srcs[i] = s.ID, a.sourceOf(s.acct)
 	}
 	a.spawn(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -560,8 +618,12 @@ func (a *app) refreshActive() {
 		errs := make([]error, len(ids))
 		var wg sync.WaitGroup
 		for i, id := range ids {
+			if srcs[i] == nil {
+				errs[i] = errNoAccount
+				continue
+			}
 			wg.Add(1)
-			go func() { defer wg.Done(); counts[i], errs[i] = src.active(ctx, id) }()
+			go func() { defer wg.Done(); counts[i], errs[i] = srcs[i].active(ctx, id) }()
 		}
 		wg.Wait()
 		a.post(func() {
@@ -586,11 +648,11 @@ const liveWindow = 5 * time.Minute
 // the page filters by.
 func (a *app) loadLive() {
 	s := a.site(a.open)
-	if s == nil || !a.configured() {
+	if s == nil || a.sourceOf(s.acct) == nil {
 		return
 	}
 	a.liveSeq++
-	seq, id, tag, src := a.liveSeq, s.ID, a.tag, a.src
+	seq, id, tag, src := a.liveSeq, s.ID, a.tag, a.sourceOf(s.acct)
 	to := a.now()
 	from := to.Add(-liveWindow)
 	a.spawn(func() {
@@ -672,10 +734,17 @@ func (a *app) shown(s *site) figures {
 }
 
 func (a *app) back() {
+	if a.page == pageAccount {
+		a.resetSettings()
+		a.page = pageSettings
+		a.invalidate()
+		return
+	}
 	if a.page == pageSettings {
 		a.resetSettings()
 	}
-	if a.page == pageManage && (a.manageFrom == pageSettings || a.manageFrom == pageSite && a.site(a.open) != nil) {
+	if a.page == pageManage && (a.manageFrom == pageSettings || a.manageFrom == pageAccount && a.account(a.editAcct) != nil ||
+		a.manageFrom == pageSite && a.site(a.open) != nil) {
 		a.page, a.copied = a.manageFrom, ""
 		a.invalidate()
 		return
@@ -684,8 +753,21 @@ func (a *app) back() {
 	a.invalidate()
 }
 
-// startAdd shows the page that adds a website.
+// startAdd shows the page that adds a website, to the account of the website open.
 func (a *app) startAdd() {
+	acct := ""
+	if s := a.site(a.open); s != nil && a.page == pageSite {
+		acct = s.acct
+	}
+	a.startAddTo(acct)
+}
+
+// startAddTo shows the page that adds a website to the account with id, or to the first.
+func (a *app) startAddTo(id string) {
+	a.addAcct = id
+	if a.account(a.addAcct) == nil && a.configured() {
+		a.addAcct = a.cfg.Accounts[0].ID
+	}
 	a.addName, a.addDomain, a.addErr, a.copied = "", "", "", ""
 	a.cfSites, a.cfErr, a.cfTracking = nil, nil, ""
 	a.page = pageAdd
@@ -695,7 +777,7 @@ func (a *app) startAdd() {
 
 // loadCloudflareSites loads the websites of the Cloudflare accounts the add page offers, from Umapp's own server only.
 func (a *app) loadCloudflareSites() {
-	src := a.src
+	acct, src := a.addAcct, a.sourceOf(a.addAcct)
 	if src == nil || src.hasDashboard() || a.cfLoading {
 		return
 	}
@@ -706,19 +788,34 @@ func (a *app) loadCloudflareSites() {
 		sites, err := src.cloudflareSites(ctx)
 		a.post(func() {
 			a.cfLoading = false
+			if acct != a.addAcct {
+				a.loadCloudflareSites()
+				return
+			}
 			a.cfSites, a.cfErr = sites, err
 		})
 	})
 }
 
+// setAddAccount makes the add page add to the account with id, and offers that account's Cloudflare websites.
+func (a *app) setAddAccount(id string) {
+	if id == a.addAcct || a.account(id) == nil {
+		return
+	}
+	a.addAcct, a.addErr = id, ""
+	a.cfSites, a.cfErr = nil, nil
+	a.invalidate()
+	a.loadCloudflareSites()
+}
+
 // trackSite adds the Cloudflare accounts' website of domain, then shows its page and loads the list again.
 func (a *app) trackSite(domain string) {
-	if a.cfTracking != "" || a.adding || a.src == nil {
+	acct, src := a.addAcct, a.sourceOf(a.addAcct)
+	if a.cfTracking != "" || a.adding || src == nil {
 		return
 	}
 	a.cfTracking, a.addErr = domain, ""
 	a.invalidate()
-	src := a.src
 	a.spawn(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
@@ -729,6 +826,7 @@ func (a *app) trackSite(domain string) {
 				a.addErr = err.Error()
 				return
 			}
+			w.acct = acct
 			a.openManage(w, pageSites)
 			a.refresh()
 		})
@@ -738,7 +836,8 @@ func (a *app) trackSite(domain string) {
 // addWebsite adds the add page's website to the account, then shows its page, with the tracking code to embed, and loads the list again.
 func (a *app) addWebsite() {
 	domain := bareDomain(a.addDomain)
-	if a.adding || domain == "" || a.src == nil {
+	acct, src := a.addAcct, a.sourceOf(a.addAcct)
+	if a.adding || domain == "" || src == nil {
 		return
 	}
 	name := strings.TrimSpace(a.addName)
@@ -747,7 +846,6 @@ func (a *app) addWebsite() {
 	}
 	a.adding, a.addErr = true, ""
 	a.invalidate()
-	src := a.src
 	a.spawn(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -758,6 +856,7 @@ func (a *app) addWebsite() {
 				a.addErr = err.Error()
 				return
 			}
+			w.acct = acct
 			a.openManage(w, pageSites)
 			a.refresh()
 		})
@@ -784,13 +883,13 @@ func bareDomain(s string) string {
 // per range and tag, and the tag's figures when it filters by one.
 func (a *app) loadDetail() {
 	s := a.site(a.open)
-	if s == nil || s.detailGen == a.gen && s.detailTag == a.tag {
+	if s == nil || a.sourceOf(s.acct) == nil || s.detailGen == a.gen && s.detailTag == a.tag {
 		return
 	}
 	s.detailGen, s.detailTag, s.detailErr = a.gen, a.tag, nil
 	s.pages, s.referrers, s.countries = nil, nil, nil
 	s.tagged = figures{}
-	gen, tag, id, src := a.gen, a.tag, s.ID, a.src
+	gen, tag, id, src := a.gen, a.tag, s.ID, a.sourceOf(s.acct)
 	sp := a.span()
 	from, to, buckets := sp.window(a.now())
 	a.loading++
@@ -864,19 +963,31 @@ func (a *app) stale() bool {
 	return a.loadedAt.IsZero() || a.now().Sub(a.loadedAt) > time.Minute
 }
 
+// resetSettings empties the account form, which adds an account.
 func (a *app) resetSettings() {
-	a.fromLink = false
-	a.editEndpoint, a.editKey = a.cfg.Endpoint, a.cfg.Key
-	if a.editEndpoint == "" {
-		a.editEndpoint = cloudEndpoint
-	}
-	a.connectErr = ""
+	a.editAccount("")
 	if a.canLaunchAtLogin {
 		a.readLogin(func(on bool) {
 			a.launchAtLogin = on
 			a.invalidate()
 		})
 	}
+}
+
+// editAccount fills the account form in with the account with id, or with nothing for a new one.
+func (a *app) editAccount(id string) {
+	a.fromLink, a.connectErr = false, ""
+	a.editAcct, a.editEndpoint, a.editKey = "", cloudEndpoint, ""
+	if ac := a.account(id); ac != nil {
+		a.editAcct, a.editEndpoint, a.editKey = ac.ID, ac.Endpoint, ac.Key
+	}
+}
+
+// openAccount shows the account page of the account with id, or of a new one for "".
+func (a *app) openAccount(id string) {
+	a.editAccount(id)
+	a.page = pageAccount
+	a.invalidate()
 }
 
 func (a *app) setLaunchAtLogin(on bool) {
@@ -888,9 +999,9 @@ func (a *app) setLaunchAtLogin(on bool) {
 	a.invalidate()
 }
 
-// connect tries the settings' endpoint and key, and keeps them if Umami
-// takes them.
-func (a *app) connect(newSource func(endpoint, key string) source) {
+// connect tries the account form's endpoint and key, and keeps them if Umami
+// takes them: as the account the form edits, or as a new one.
+func (a *app) connect() {
 	endpoint := normalizeEndpoint(a.editEndpoint)
 	key := strings.TrimSpace(a.editKey)
 	if key == "" {
@@ -901,7 +1012,8 @@ func (a *app) connect(newSource func(endpoint, key string) source) {
 	a.editEndpoint = endpoint
 	a.connecting, a.connectErr = true, ""
 	a.invalidate()
-	src := newSource(endpoint, key)
+	editing := a.editAcct
+	src := a.newSource(endpoint, key)
 	a.spawn(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -914,25 +1026,60 @@ func (a *app) connect(newSource func(endpoint, key string) source) {
 			}
 			first := !a.configured()
 			a.fromLink = false
-			a.cfg.Endpoint, a.cfg.Key, a.src = endpoint, key, src
-			a.sites, a.listErr = nil, nil
-			a.commitCfg()
-			if first {
-				a.page = pageSites
+			// The same key on the same server is an account the app has already.
+			if editing == "" && slices.ContainsFunc(a.cfg.Accounts, func(ac account) bool { return ac.Endpoint == endpoint && ac.Key == key }) {
+				a.finishConnect(first)
+				return
 			}
-			a.refresh()
+			ac := a.account(editing)
+			if ac == nil {
+				a.cfg.Accounts = append(a.cfg.Accounts, account{ID: newAccountID()})
+				ac = &a.cfg.Accounts[len(a.cfg.Accounts)-1]
+			}
+			ac.Endpoint, ac.Key = endpoint, key
+			a.sources[ac.ID] = src
+			a.dropSites(ac.ID)
+			a.commitCfg()
+			a.finishConnect(first)
 		})
 	})
 }
 
-// disconnect forgets the API key.
-func (a *app) disconnect() {
-	a.cfg.Key, a.src = "", nil
-	a.sites, a.listErr = nil, nil
+// finishConnect leaves the account form once connected: for the list the first time, else for the settings.
+func (a *app) finishConnect(first bool) {
+	a.editAccount("")
+	switch {
+	case first:
+		a.page = pageSites
+	case a.page == pageAccount:
+		a.page = pageSettings
+	}
+	a.invalidate()
+	a.refresh()
+}
+
+// dropSites forgets the sites of the account with id.
+func (a *app) dropSites(id string) {
+	a.sites = slices.DeleteFunc(a.sites, func(s *site) bool { return s.acct == id })
+	if a.site(a.open) == nil {
+		a.open = ""
+		if a.page == pageSite {
+			a.page = pageSites
+		}
+	}
+}
+
+// disconnect forgets the account with id and its websites, showing the settings to connect again once none is left.
+func (a *app) disconnect(id string) {
+	a.cfg.Accounts = slices.DeleteFunc(a.cfg.Accounts, func(ac account) bool { return ac.ID == id })
+	delete(a.sources, id)
+	a.dropSites(id)
+	a.listErr = nil
 	a.gen++
-	a.resetSettings()
+	a.editAccount("")
 	a.page = pageSettings
 	a.commitCfg()
+	a.refresh()
 }
 
 // change is how much cur grew from prev, as a fraction, and whether there
@@ -956,9 +1103,20 @@ func (a *app) openLink(link string) bool {
 	if err != nil || (e.Scheme != "https" && e.Scheme != "http") || e.Host == "" || key == "" {
 		return false
 	}
-	a.resetSettings()
+	// A link to a server the app reads already gives that account a new key.
+	id := ""
+	for _, ac := range a.cfg.Accounts {
+		if ac.Endpoint == normalizeEndpoint(endpoint) {
+			id = ac.ID
+			break
+		}
+	}
+	a.editAccount(id)
 	a.editEndpoint, a.editKey, a.fromLink = endpoint, key, true
 	a.page = pageSettings
+	if a.configured() {
+		a.page = pageAccount
+	}
 	a.invalidate()
 	return true
 }

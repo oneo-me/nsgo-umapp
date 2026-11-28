@@ -77,6 +77,8 @@ const (
 	textConnectBody
 	textSettingsTitle
 	textAccount
+	textAccounts
+	textAddAccount
 	textApiEndpoint
 	textApiEndpointHint
 	textApiKey
@@ -183,6 +185,8 @@ var keyOfText = [numTexts]string{
 	"connectBody",
 	"settingsTitle",
 	"account",
+	"accounts",
+	"addAccount",
 	"apiEndpoint",
 	"apiEndpointHint",
 	"apiKey",
@@ -287,6 +291,8 @@ var textsEn = i18n.NewTexts(""+
 	"Your websites and their visitors at a glance. Create an API key in Umami under Settings → API keys, and paste it here."+
 	"Settings"+
 	"Account"+
+	"Accounts"+
+	"Add Account"+
 	"API endpoint"+
 	"Umami Cloud's, or your own server's address."+
 	"API key"+
@@ -388,6 +394,8 @@ var textsEn = i18n.NewTexts(""+
 		120,
 		8,
 		7,
+		8,
+		11,
 		12,
 		44,
 		7,
@@ -492,6 +500,8 @@ var textsZhHans = i18n.NewTexts(""+
 	"一眼看清网站与访客。在 Umami 的设置 → API 密钥中创建密钥，粘贴到这里。"+
 	"设置"+
 	"账户"+
+	"账户"+
+	"添加账户"+
 	"API 地址"+
 	"Umami Cloud，或你自己的服务器地址。"+
 	"API 密钥"+
@@ -593,6 +603,8 @@ var textsZhHans = i18n.NewTexts(""+
 		100,
 		6,
 		6,
+		6,
+		12,
 		10,
 		47,
 		10,
@@ -818,6 +830,20 @@ func Account(cx *core.Scope) string { return For(cx).Account() }
 
 // Account is the package's Account in the language of msgs.
 func (msgs Messages) Account() string { return msgs.text(textAccount) }
+
+// Accounts says "Accounts"
+// in the language the app shows under cx.
+func Accounts(cx *core.Scope) string { return For(cx).Accounts() }
+
+// Accounts is the package's Accounts in the language of msgs.
+func (msgs Messages) Accounts() string { return msgs.text(textAccounts) }
+
+// AddAccount says "Add Account"
+// in the language the app shows under cx.
+func AddAccount(cx *core.Scope) string { return For(cx).AddAccount() }
+
+// AddAccount is the package's AddAccount in the language of msgs.
+func (msgs Messages) AddAccount() string { return msgs.text(textAddAccount) }
 
 // ApiEndpoint says "API endpoint"
 // in the language the app shows under cx.

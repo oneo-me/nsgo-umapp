@@ -43,6 +43,8 @@ func (a *app) root(cx *core.Scope) core.Node {
 				switch {
 				case a.page == pageSettings:
 					return a.settings(cx)
+				case a.page == pageAccount:
+					return a.accountPage(cx)
 				case a.page == pageAdd:
 					return a.addPage(cx)
 				case a.page == pageManage:
@@ -91,7 +93,7 @@ func (a *app) showSettings() {
 }
 
 func (a *app) pageKey() string {
-	return fmt.Sprint(a.page, a.open, a.configured(), a.fromLink)
+	return fmt.Sprint(a.page, a.open, a.configured(), a.fromLink, a.editAcct)
 }
 
 func (a *app) listContentKey() string {

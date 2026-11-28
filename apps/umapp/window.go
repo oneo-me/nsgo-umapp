@@ -79,7 +79,7 @@ func (a *app) siteMenu(cx *core.Scope, s *site) []core.Node {
 	if domain != "" {
 		items = append(items, ui.MenuItem{Text: tr.OpenWebsite(), Icon: lucide.Globe, OnSelect: func() { cx.OpenURL("https://"+domain, nil) }})
 	}
-	if u := dashboardURL(a.cfg.Endpoint, id); u != "" && a.src != nil && a.src.hasDashboard() {
+	if u := a.dashboardOf(s.website); u != "" {
 		items = append(items, ui.MenuItem{Text: tr.OpenUmami(), Icon: lucide.ExternalLink, OnSelect: func() { cx.OpenURL(u, nil) }})
 	}
 	return append(items, ui.MenuSeparator{},
@@ -89,7 +89,7 @@ func (a *app) siteMenu(cx *core.Scope, s *site) []core.Node {
 
 // showOverview shows the list alone: the panel's, and in the window the sidebar beside no website's page.
 func (a *app) showOverview() {
-	if a.page == pageSettings {
+	if a.page == pageSettings || a.page == pageAccount {
 		a.resetSettings()
 	}
 	a.page, a.selected, a.copied = pageSites, -1, ""
@@ -106,6 +106,8 @@ func (a *app) windowTitle(cx *core.Scope) core.Node {
 		title = tr.ConnectTitle()
 	case a.page == pageSettings:
 		title = tr.SettingsTitle()
+	case a.page == pageAccount:
+		title = a.accountTitle(cx)
 	case a.page == pageAdd:
 		title = tr.AddWebsite()
 	case a.page == pageManage:
@@ -129,7 +131,11 @@ func (a *app) windowRange(cx *core.Scope) core.Node {
 }
 
 func (a *app) windowActionsKey() string {
-	return fmt.Sprint(a.pageKey(), a.src != nil && a.src.hasDashboard())
+	dashboard := false
+	if s := a.site(a.open); s != nil {
+		dashboard = a.dashboardOf(s.website) != ""
+	}
+	return fmt.Sprint(a.pageKey(), dashboard)
 }
 
 // windowActions are the content's tools: refresh for the lists and charts, and a website's settings and Umami page on its own.
@@ -142,7 +148,7 @@ func (a *app) windowActions(cx *core.Scope) core.Node {
 	if s := a.site(a.open); a.page == pageSite && s != nil {
 		id := s.ID
 		nodes = append(nodes, a.toolButton(cx, lucide.SlidersHorizontal, tr.WebsiteSettings(), nil, func() { a.manageSite(id) }, "window-manage"))
-		if u := dashboardURL(a.cfg.Endpoint, id); u != "" && a.src.hasDashboard() {
+		if u := a.dashboardOf(s.website); u != "" {
 			nodes = append(nodes, a.toolButton(cx, lucide.ExternalLink, tr.OpenUmami(), nil, func() { cx.OpenURL(u, nil) }, "window-open"))
 		}
 	}
@@ -155,6 +161,8 @@ func (a *app) windowContent(cx *core.Scope) core.Node {
 	switch {
 	case !a.configured() || a.page == pageSettings:
 		return formColumn(a.settingsContent(cx))
+	case a.page == pageAccount:
+		return formColumn(a.accountContent(cx))
 	case a.page == pageAdd:
 		return formColumn(a.addContent(cx))
 	case a.page == pageManage:

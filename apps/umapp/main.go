@@ -35,11 +35,7 @@ func (s *shell) ready(cx *core.Scope) {
 		log.Fatal(err)
 	}
 	cfg := p.load()
-	var src source
-	if cfg.Key != "" {
-		src = newClient(cfg.Endpoint, cfg.Key)
-	}
-	a := newApp(cfg, src)
+	a := newApp(cfg, func(endpoint, key string) source { return newClient(endpoint, key) })
 	s.a = a
 	a.quit = cx.Quit
 	a.onLive = func(n int) { s.updateTray() }

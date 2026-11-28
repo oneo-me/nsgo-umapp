@@ -37,11 +37,11 @@
 
 ## Features
 
-- Open a panel from the menu bar with every website the API key can see, and how many people are on them now.
+- Open a panel from the menu bar with every website your API keys can see, and how many people are on them now.
 - Open a window on macOS with the panel's list in a sidebar beside the page of the website you choose, laid out wide.
 - Show visitors / views and a sparkline for 24 hours, 7 days, 30 days or 90 days, compared with the range before.
 - Open one website for bounce rate, duration, a chart with counts under the pointer, and the top pages, referrers and countries with their icons and flags, all of them or of one tag.
-- Connect to Umami Cloud, a self-hosted Umami or Umapp's own server, and sort the websites, each with its icon and domain, by visitors, views or name.
+- Connect to Umami Cloud, self-hosted Umamis and Umapp's own server, several at once in one list, and sort the websites, each with its icon and domain, by visitors, views or name.
 - Count visitors without Umami: deploy Umapp's own server to Cloudflare with `npm run deploy`, after which + lists the websites of your Cloudflare accounts and tracks one with a tap, with nothing to embed.
 - Show the count of visitors online beside the icon, or hide it.
 - Manage the websites from settings or a website's page: add, rename or delete one, copy the tracking code it embeds, and check that its visits arrive.
@@ -67,7 +67,7 @@ Or download the disk image from [Releases](https://github.com/oneo-me/nsgo-umapp
 2. Connect a server in settings:
    - Umami Cloud or an Umami of your own: set the API endpoint (Umami Cloud by default) and an API key from Umami's *Settings → API keys*.
    - Umapp's own server: run `npm run deploy`, as [Server](#server) says. On your Mac it opens Umapp with the endpoint and key filled in; check them and press *Connect*.
-3. Add a website with +. On Umapp's own server, + lists the websites of your Cloudflare accounts: tap one and it is counted with no code. Any other website takes the tracking code it shows.
+3. Add more servers under *Accounts* in settings, if you have them. Add a website with +. On Umapp's own server, + lists the websites of your Cloudflare accounts: tap one and it is counted with no code. Any other website takes the tracking code it shows.
 4. Browse the websites, change the range, or open one for its breakdown.
 5. Right-click the icon to quit.
 

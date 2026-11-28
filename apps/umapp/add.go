@@ -18,9 +18,12 @@ func (a *app) addPage(cx *core.Scope) core.Node {
 // addContent is the add page without its bar, which the window shows under its own.
 func (a *app) addContent(cx *core.Scope) core.Node {
 	body := a.region(func() string {
-		return fmt.Sprint(a.adding, a.addErr, a.cfLoading, a.cfErr, a.cfTracking, a.cfSites)
+		return fmt.Sprint(a.addAcct, a.adding, a.addErr, a.cfLoading, a.cfErr, a.cfTracking, a.cfSites)
 	}, func(cx *core.Scope) core.Node {
 		var children []core.Node
+		if len(a.cfg.Accounts) > 1 {
+			children = append(children, ui.FormSection{Children: []core.Node{a.addAccountRow(cx)}})
+		}
 		cf := a.cloudflareSection(cx)
 		if cf != nil {
 			children = append(children, cf)
@@ -38,7 +41,7 @@ func (a *app) addContent(cx *core.Scope) core.Node {
 
 // cloudflareSection offers the websites of the Cloudflare accounts that Umapp's server can add with a tap, tracked with nothing to embed; nil on Umami, or when there is none to add.
 func (a *app) cloudflareSection(cx *core.Scope) core.Node {
-	if a.src == nil || a.src.hasDashboard() {
+	if src := a.sourceOf(a.addAcct); src == nil || src.hasDashboard() {
 		return nil
 	}
 	tr := msgsOf(cx)
@@ -72,6 +75,21 @@ func (a *app) cloudflareSection(cx *core.Scope) core.Node {
 		return nil
 	}
 	return section(rows...)
+}
+
+// addAccountRow chooses the account the website is added to, where there are several.
+func (a *app) addAccountRow(cx *core.Scope) core.Node {
+	tr := msgsOf(cx)
+	options := make([]ui.Option[string], 0, len(a.cfg.Accounts))
+	for _, ac := range a.cfg.Accounts {
+		options = append(options, ui.Option[string]{Value: ac.ID, Label: endpointHost(ac.Endpoint)})
+	}
+	return ui.FormRow{Icon: lucide.Server, Title: tr.Account(), Control: ui.Select[string]{
+		Options: options, Label: tr.Account(), TestID: "add-account-choice", Style: core.Style{Width: core.Pt(180)},
+		Disabled: live(a, func() bool { return a.adding || a.cfTracking != "" }),
+		Value:    live(a, func() string { return a.addAcct }),
+		OnChange: a.setAddAccount,
+	}}
 }
 
 func (a *app) addForm(cx *core.Scope) ui.FormSection {

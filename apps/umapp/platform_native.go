@@ -13,18 +13,19 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/nsgo-dev/nsgo/core"
 )
 
-// prefs keeps the config in config.json under the user's config directory, and on macOS the API key in the keychain.
+// prefs keeps the config in config.json under the user's config directory, and on macOS the API keys in the keychain.
 type prefs struct {
 	dir string
 
-	saving   sync.Mutex
-	savedKey string
+	saving    sync.Mutex
+	savedKeys string // the keychain's item, as it holds the keys
 }
 
 func openPrefs(*core.Scope) (*prefs, error) {
@@ -37,27 +38,37 @@ func openPrefs(*core.Scope) (*prefs, error) {
 
 func (p *prefs) load() config {
 	cfg := loadConfig(p.dir)
-	p.savedKey = cfg.Key
+	p.savedKeys = encodeKeys(cfg.Accounts)
 	return cfg
 }
 
-// save writes cfg off the UI thread, leaving the keychain alone when the key is the one it holds.
+// save writes cfg off the UI thread, leaving the keychain alone when it holds the keys already.
 func (p *prefs) save(cfg config) {
+	cfg.Accounts = slices.Clone(cfg.Accounts)
 	go func() {
 		p.saving.Lock()
 		defer p.saving.Unlock()
-		if cfg.Key == p.savedKey && runtime.GOOS == "darwin" {
-			cfg.Key = ""
+		if runtime.GOOS != "darwin" {
 			if err := writeConfig(p.dir, cfg); err != nil {
 				log.Print("config: ", err)
 			}
 			return
 		}
-		if err := saveConfig(p.dir, cfg); err != nil {
-			log.Print("config: ", err)
-			return
+		keys := encodeKeys(cfg.Accounts)
+		if keys != p.savedKeys {
+			if err := keychainStore(keys); err != nil {
+				// The file keeps the keys the keychain refused.
+				log.Print("keychain: ", err)
+				if err := writeConfig(p.dir, cfg); err != nil {
+					log.Print("config: ", err)
+				}
+				return
+			}
+			p.savedKeys = keys
 		}
-		p.savedKey = cfg.Key
+		if err := writeConfig(p.dir, withoutKeys(cfg)); err != nil {
+			log.Print("config: ", err)
+		}
 	}()
 }
 
@@ -72,26 +83,59 @@ func apiRequest(ctx context.Context, method, u string, body io.Reader) (*http.Re
 const keychainService = "umapp: Umami API key"
 
 func loadConfig(dir string) config {
-	cfg := config{Endpoint: cloudEndpoint, Range: 0}
+	var cfg config
 	if b, err := os.ReadFile(filepath.Join(dir, "config.json")); err == nil {
 		_ = json.Unmarshal(b, &cfg)
 	}
-	if runtime.GOOS == "darwin" && cfg.Key == "" {
+	if runtime.GOOS == "darwin" {
 		out, err := exec.Command("security", "find-generic-password", "-s", keychainService, "-w").Output()
 		if err == nil {
-			cfg.Key = strings.TrimSpace(string(out))
+			applyKeys(&cfg, strings.TrimSpace(string(out)))
 		}
 	}
+	cfg.migrate()
 	return cfg
 }
 
-func saveConfig(dir string, cfg config) error {
-	if runtime.GOOS == "darwin" {
-		if err := keychainStore(cfg.Key); err == nil {
-			cfg.Key = ""
+// encodeKeys is the keychain's item for the keys of accounts: a JSON object of each account's key by its ID, or "" for none.
+func encodeKeys(accounts []account) string {
+	keys := map[string]string{}
+	for _, ac := range accounts {
+		if ac.Key != "" {
+			keys[ac.ID] = ac.Key
 		}
 	}
-	return writeConfig(dir, cfg)
+	if len(keys) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(keys)
+	return string(b)
+}
+
+// applyKeys gives the accounts of cfg the keys of the keychain's item, which older versions kept a single key in, the key of cfg's Endpoint.
+func applyKeys(cfg *config, item string) {
+	var keys map[string]string
+	if json.Unmarshal([]byte(item), &keys) != nil {
+		if cfg.Key == "" && len(cfg.Accounts) == 0 {
+			cfg.Key = item
+		}
+		return
+	}
+	for i := range cfg.Accounts {
+		if k := keys[cfg.Accounts[i].ID]; k != "" && cfg.Accounts[i].Key == "" {
+			cfg.Accounts[i].Key = k
+		}
+	}
+}
+
+// withoutKeys is cfg as its file holds it, the keys in the keychain.
+func withoutKeys(cfg config) config {
+	cfg.Accounts = slices.Clone(cfg.Accounts)
+	for i := range cfg.Accounts {
+		cfg.Accounts[i].Key = ""
+	}
+	cfg.Key = ""
+	return cfg
 }
 
 // writeConfig writes the file alone.
@@ -110,8 +154,9 @@ func writeConfig(dir string, cfg config) error {
 	return os.Rename(tmp, filepath.Join(dir, "config.json"))
 }
 
-func keychainStore(key string) error {
-	if key == "" {
+// keychainStore puts the keychain's item, or deletes it for "".
+func keychainStore(item string) error {
+	if item == "" {
 		err := exec.Command("security", "delete-generic-password", "-s", keychainService).Run()
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
@@ -120,5 +165,5 @@ func keychainStore(key string) error {
 		return err
 	}
 	return exec.Command("security", "add-generic-password", "-U", "-a", os.Getenv("USER"),
-		"-s", keychainService, "-w", key).Run()
+		"-s", keychainService, "-w", item).Run()
 }

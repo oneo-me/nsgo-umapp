@@ -165,7 +165,7 @@ func windowScreenshot(t *testing.T, locale string, appearance core.Appearance) {
 	if nsgotest.Target() != "macos" {
 		t.Skip("only macOS has the window")
 	}
-	a := newApp(config{Endpoint: cloudEndpoint, Key: "api_demo", Range: 1}, demo{})
+	a := newApp(config{Endpoint: cloudEndpoint, Key: "api_demo", Range: 1}, func(string, string) source { return demo{} })
 	a.openWindow = func() {}
 	a.refresh()
 	tt := nsgotest.Start(t, func(cx *core.Scope) core.Node {
@@ -187,7 +187,7 @@ func windowScreenshot(t *testing.T, locale string, appearance core.Appearance) {
 }
 
 func screenshots(t *testing.T, locale string, appearance core.Appearance) {
-	a := newApp(config{Endpoint: cloudEndpoint, Key: "api_demo", Range: 1}, demo{})
+	a := newApp(config{Endpoint: cloudEndpoint, Key: "api_demo", Range: 1}, func(string, string) source { return demo{} })
 	size := nsgotest.Size(panelWidth, panelHeight)
 	if t := nsgotest.Target(); t == "ios" || t == "ios_simulator" {
 		a.noTray = true

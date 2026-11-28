@@ -16,7 +16,7 @@ import (
 // prefsKey is the entry of the app's storage that holds the config.
 const prefsKey = "config"
 
-// prefs keeps the config, the API key with it, in the app's storage, which NSGo keeps in the site's localStorage.
+// prefs keeps the config, the API keys with it, in the app's storage, which NSGo keeps in the site's localStorage.
 type prefs struct {
 	st core.Storage
 }
@@ -26,10 +26,11 @@ func openPrefs(cx *core.Scope) (*prefs, error) {
 }
 
 func (p *prefs) load() config {
-	cfg := config{Endpoint: cloudEndpoint}
+	var cfg config
 	if raw, ok := p.st.GetItem(prefsKey); ok {
 		_ = json.Unmarshal([]byte(raw), &cfg)
 	}
+	cfg.migrate()
 	return cfg
 }
 

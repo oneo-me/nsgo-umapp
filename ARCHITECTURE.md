@@ -29,7 +29,7 @@ Umapp is a native macOS menu bar application, built for Apple silicon, an iPhone
 | `apps/umapp/view.go` | List, header, summary and sparklines; the shortcuts the panel and the window share. |
 | `apps/umapp/window.go` | The main window: the panel's list in a sidebar beside the page of the website chosen there, wide. |
 | `apps/umapp/detail.go` | One website's tag filter, metrics, chart and breakdowns, with favicons and flags. |
-| `apps/umapp/settings.go` | Connect and menu bar options. |
+| `apps/umapp/settings.go` | Accounts, each one's page to connect, edit or disconnect it and list its websites, and menu bar options. |
 | `apps/umapp/add.go` | Adding a website. |
 | `apps/umapp/manage.go` | A website's own page: its name and domain, tracking code, whether its visits arrive, and its deletion. |
 | `apps/umapp/screenshots_test.go` | The README's and the website's screenshots, on a made-up account, light and dark. |
@@ -44,17 +44,17 @@ Umapp is a native macOS menu bar application, built for Apple silicon, an iPhone
 - Run network work off the UI thread. Apply results on the main thread and never start that work inside a builder.
 - Views follow the state through a revision: actions change plain data and call `invalidate`, and a region builds again only when its key changes.
 - Present Umapp as a menu bar app: the tray icon opens the panel on a left click and offers the window and Quit on a right click. The window opens from there, the panel's bar, ⌘0 or a second launch; the app shows in the Dock only while it is open. It follows the same state as the panel, so it shows the panel's list in a sidebar, the website chosen there beside it, and the panel's other pages without their bars, forms centered. Where panels are not available, as on iOS and the web, the panel's content is the main view inside the safe area, without the menu bar's options (`noTray`).
-- Keep the API key in the macOS keychain. On iOS, which has no `security` command, it stays in the config file inside the app's sandbox. In a browser it stays in the site's local storage, as NSGo keeps the app's storage there.
+- Keep the API keys in the macOS keychain. On iOS, which has no `security` command, it stays in the config file inside the app's sandbox. In a browser it stays in the site's local storage, as NSGo keeps the app's storage there.
 
 ## Core flows
 
-**Connect.** Settings sends the endpoint and key to `/websites`. If Umami takes them, they are saved and the list loads. A link `umapp://connect?endpoint=…&key=…`, which `npm run deploy` opens on a Mac, only fills them in and shows settings, marked as from a link: anyone can make one, so nothing connects until the user does. Older versions without the scheme get the endpoint written into `config.json` and the key into the keychain instead.
+**Connect.** The app reads several accounts, each an endpoint and a key, and shows their websites in one list; a website reads its own account, and one two accounts list shows once. An account's page sends its endpoint and key to `/websites`. If Umami takes them, they are saved as that account, or a new one, and the list loads; an account whose list fails keeps its websites. + adds to the account of the website open, or the one chosen there. A link `umapp://connect?endpoint=…&key=…`, which `npm run deploy` opens on a Mac, only fills them in, on the page of the account with that endpoint or of a new one, marked as from a link: anyone can make one, so nothing connects until the user does. Older versions without the scheme get the endpoint written into `config.json` and the key into the keychain instead.
 
-**Refresh.** Loads every website the key can see, then each one's stats, series and visitors online for the range shown. Visitors online refresh every minute, and on a website's page so do the tags, pages and countries they are on, counted over Umami's same five minutes and marked beside each one's count; the rest every five, or as the panel opens, or the iPhone app becomes active again, on numbers older than a minute.
+**Refresh.** Loads every website each account's key can see, then each one's stats, series and visitors online for the range shown. Visitors online refresh every minute, and on a website's page so do the tags, pages and countries they are on, counted over Umami's same five minutes and marked beside each one's count; the rest every five, or as the panel opens, or the iPhone app becomes active again, on numbers older than a minute.
 
 **Web requests.** In a browser the app sends each request to the Worker's `/umami-api` on its own origin, the Umami URL in `X-Umami-URL`. Browsers refuse Umami's answers to another origin's requests that carry `Authorization`, as its CORS headers allow headers by `*`, which leaves `Authorization` out. The Worker forwards GETs and POSTs of JSON, only to the APIs `UMAMI_ENDPOINTS` lists.
 
-**Manage websites.** Settings list the websites, and a website's page opens its own. Adding posts the name and domain to `/websites`, saving them to `/websites/:id`, and deleting, once confirmed, sends `DELETE /websites/:id`; Umami and Umapp's server take all three. The page shows the tag to embed, Umami Cloud's script for Umami Cloud, else the one served beside the endpoint's `/api`, and whether the website had views in the last 24 hours, which shows the tag at work. A new website opens on its page.
+**Manage websites.** Each account's page in settings lists its websites, and a website's page opens its own. Adding posts the name and domain to `/websites`, saving them to `/websites/:id`, and deleting, once confirmed, sends `DELETE /websites/:id`; Umami and Umapp's server take all three. The page shows the tag to embed, Umami Cloud's script for Umami Cloud, else the one served beside the endpoint's `/api`, and whether the website had views in the last 24 hours, which shows the tag at work. A new website opens on its page.
 
 **Server.** `/api/send` takes Umami's tracker events from any origin. A session is a hash of the website, address and browser with a salt that changes each month, and a visit a hash of the session and the hour, so no address is kept. The API answers in Umami 3's form; D1 keeps times in UTC, so series group by ranges `zone.ts` computes for the zone asked for.
 
@@ -68,7 +68,7 @@ Umapp is a native macOS menu bar application, built for Apple silicon, an iPhone
 
 ## Data and state
 
-Preferences, the language among them (empty follows the system), live in `config.json` under `~/Library/Application Support/umapp`, in the app's container on iOS, and under `nsgo:me.oneo.umapp:config` in the site's local storage on the web. The API key is in the login keychain under `umapp: Umami API key`. Whether the app opens at login is the system's, read and changed through NSGo. The list of websites is held in memory only: each launch loads it again. The server keeps its websites and events in D1 and the API key as a Worker secret.
+Preferences, the language among them (empty follows the system), live in `config.json` under `~/Library/Application Support/umapp`, in the app's container on iOS, and under `nsgo:me.oneo.umapp:config` in the site's local storage on the web. The accounts' API keys are in the login keychain under `umapp: Umami API key`, as a JSON object of each key by its account's ID; older versions kept a single key there, which becomes the account of `config.json`'s `endpoint`. Whether the app opens at login is the system's, read and changed through NSGo. The list of websites is held in memory only: each launch loads it again. The server keeps its websites and events in D1 and the API key as a Worker secret.
 
 ## Subjects
 
