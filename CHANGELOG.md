@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Connect several Umami servers and keys at once under Accounts in settings, their websites in one list and each account's under its own page.
+- Scroll the window's sidebar when its websites outgrow it.
 - Show NSGo's own scroll bars, which appear under the pointer and drag, in place of thin ones drawn over them.
 - Stop the window opened from the panel's bar closing at the first click in it.
 

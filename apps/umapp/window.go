@@ -59,7 +59,8 @@ func (a *app) windowSidebar(cx *core.Scope) core.Node {
 	for _, s := range a.ordered() {
 		rows = append(rows, a.sidebarSite(cx, s))
 	}
-	return core.View{Style: core.Style{Gap: 1, Padding: core.Symmetric(0, gutter-inset)}, Children: rows}
+	return ui.ScrollView{Style: ui.FillRest, TestID: "window-sites", EdgeColor: edgeColor(cx),
+		ContentStyle: core.Style{Gap: 1, Padding: core.Symmetric(0, gutter-inset)}, Children: rows}
 }
 
 func (a *app) sidebarSite(cx *core.Scope, s *site) core.Node {
