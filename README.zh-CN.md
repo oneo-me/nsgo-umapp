@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icon.png" alt="Umapp" width="128">
+  <img src="apps/umapp/assets/icon.png" alt="Umapp" width="128">
 </p>
 
 <h1 align="center">Umapp</h1>
