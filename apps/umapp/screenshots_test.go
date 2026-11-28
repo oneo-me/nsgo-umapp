@@ -209,7 +209,7 @@ func screenshots(t *testing.T, locale string, appearance core.Appearance) {
 	}
 	tt.Screenshot(locale + "/list" + suffix)
 
-	a.openSite("a")
+	tt.Press("a")
 	tt.WaitUntil(5*time.Second, func() bool { return a.loading == 0 && a.site("a").livePages != nil })
 	time.Sleep(3 * time.Second)
 	tt.Screenshot(locale + "/site" + suffix)

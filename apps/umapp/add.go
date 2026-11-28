@@ -20,10 +20,7 @@ func (a *app) addContent(cx *core.Scope) core.Node {
 	body := a.region(func() string {
 		return fmt.Sprint(a.addAcct, a.adding, a.addErr, a.cfLoading, a.cfErr, a.cfTracking, a.cfSites)
 	}, func(cx *core.Scope) core.Node {
-		var children []core.Node
-		if len(a.cfg.Accounts) > 1 {
-			children = append(children, ui.FormSection{Children: []core.Node{a.addAccountRow(cx)}})
-		}
+		children := []core.Node{ui.FormSection{Children: []core.Node{a.addAccountRow(cx)}}}
 		cf := a.cloudflareSection(cx)
 		if cf != nil {
 			children = append(children, cf)
@@ -39,7 +36,7 @@ func (a *app) addContent(cx *core.Scope) core.Node {
 	return core.Scroll{Style: ui.FillRest, TestID: "add", Children: []core.Node{body}}
 }
 
-// cloudflareSection offers the websites of the Cloudflare accounts that Umapp's server can add with a tap, tracked with nothing to embed; nil on Umami, or when there is none to add.
+// cloudflareSection offers the websites of the Cloudflare accounts that Umapp's server can add, tracked with nothing to embed, to choose one for Add; nil on Umami, or when there is none to add.
 func (a *app) cloudflareSection(cx *core.Scope) core.Node {
 	if src := a.sourceOf(a.addAcct); src == nil || src.hasDashboard() {
 		return nil
@@ -63,13 +60,16 @@ func (a *app) cloudflareSection(cx *core.Scope) core.Node {
 		if s.Tracked || s.Unavailable != "" {
 			continue
 		}
-		row := ui.FormRow{Icon: lucide.CirclePlus, Title: s.Domain, Detail: s.Account, Variant: ui.FormRowAccent,
-			TestID: "track-" + s.Domain, OnPress: func() { a.trackSite(s.Domain) },
-			Disabled: live(a, func() bool { return a.cfTracking != "" || a.adding })}
-		if a.cfTracking == s.Domain {
-			row.Control = ui.Spinner{Size: 14}
-		}
-		rows = append(rows, row)
+		domain := s.Domain
+		rows = append(rows, ui.FormRow{Icon: lucide.Globe, Title: domain, Detail: s.Account,
+			TestID: "track-" + domain, OnPress: func() { a.chooseSite(domain) },
+			Disabled: live(a, func() bool { return a.cfTracking != "" || a.adding }),
+			Control: a.region(func() string { return fmt.Sprint(a.cfChosen == domain) }, func(cx *core.Scope) core.Node {
+				if a.cfChosen != domain {
+					return core.Group(nil)
+				}
+				return ui.Icon(lucide.Check, 14, ui.ColorsOf(cx).Accent)
+			})})
 	}
 	if len(rows) == 0 {
 		return nil
@@ -77,7 +77,7 @@ func (a *app) cloudflareSection(cx *core.Scope) core.Node {
 	return section(rows...)
 }
 
-// addAccountRow chooses the account the website is added to, where there are several.
+// addAccountRow chooses the account the website is added to, shown with a single one too.
 func (a *app) addAccountRow(cx *core.Scope) core.Node {
 	tr := msgsOf(cx)
 	options := make([]ui.Option[string], 0, len(a.cfg.Accounts))
@@ -99,7 +99,7 @@ func (a *app) addForm(cx *core.Scope) ui.FormSection {
 		ui.FormField{Title: tr.Domain(), Input: base.Input{
 			Value: live(a, func() string { return a.addDomain }), Placeholder: "example.com",
 			AutoFocus: true, Disabled: busy, TestID: "domain",
-			OnChange: func(s string) { a.addDomain = s; a.invalidate() },
+			OnChange: func(s string) { a.addDomain, a.cfChosen = s, ""; a.invalidate() },
 			OnSubmit: func(string) { a.addWebsite() },
 		}},
 		ui.FormField{Title: tr.WebsiteName(), Input: base.Input{
@@ -111,17 +111,40 @@ func (a *app) addForm(cx *core.Scope) ui.FormSection {
 	}}
 }
 
-// addStatus is what went wrong adding, and the button that adds.
+// addStatus is what went wrong adding, and the button that adds the website chosen or typed.
 func (a *app) addStatus(cx *core.Scope) core.Node {
 	tr := msgsOf(cx)
 	var rows []core.Node
 	if a.addErr != "" {
 		rows = append(rows, ui.FormRow{Icon: lucide.CircleAlert, Title: a.addErr, Variant: ui.FormRowDanger})
 	}
-	row := ui.FormRow{Title: tr.Add(), Variant: ui.FormRowAccent, TestID: "add-website", OnPress: a.addWebsite,
-		Disabled: live(a, func() bool { return a.adding || a.cfTracking != "" || bareDomain(a.addDomain) == "" })}
-	if a.adding {
+	row := ui.FormRow{Title: tr.Add(), Variant: ui.FormRowAccent, TestID: "add-website", OnPress: a.addChosen,
+		Disabled: live(a, func() bool {
+			return a.adding || a.cfTracking != "" || a.cfChosen == "" && bareDomain(a.addDomain) == ""
+		})}
+	if a.adding || a.cfTracking != "" {
 		row.Title, row.Control = tr.Adding(), ui.Spinner{Size: 14}
 	}
 	return ui.FormSection{Children: append(rows, row)}
+}
+
+// chooseSite chooses a website of the Cloudflare accounts for Add, or none when it is the one chosen, in place of the domain typed.
+func (a *app) chooseSite(domain string) {
+	if a.cfChosen == domain {
+		domain = ""
+	}
+	a.cfChosen = domain
+	if domain != "" {
+		a.addDomain, a.addName = "", ""
+	}
+	a.invalidate()
+}
+
+// addChosen adds the website chosen of the Cloudflare accounts, else the one typed.
+func (a *app) addChosen() {
+	if a.cfChosen != "" {
+		a.trackSite(a.cfChosen)
+		return
+	}
+	a.addWebsite()
 }

@@ -15,43 +15,20 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 )
 
-// detailHeader is the site's page's bar: back to the list, and to Umami.
-func (a *app) detailHeader(cx *core.Scope, s *site) core.Node {
+// siteTools are a website's own tools at the end of its page's title: its settings, and its Umami page when the server has one.
+func (a *app) siteTools(cx *core.Scope, s *site) []core.Node {
 	tr := msgsOf(cx)
-	nav := []core.Node{a.backButton(cx), ui.Spacer{}}
-	nav = append(nav, a.toolButton(cx, lucide.SlidersHorizontal, tr.WebsiteSettings(), nil, func() { a.manageSite(s.ID) }, "manage"))
+	id := s.ID
+	tools := []core.Node{a.toolButton(cx, lucide.SlidersHorizontal, tr.WebsiteSettings(), nil, func() { a.manageSite(id) }, "manage")}
 	if u := a.dashboardOf(s.website); u != "" {
-		nav = append(nav, a.toolButton(cx, lucide.ExternalLink, tr.OpenUmami(), nil, func() { cx.OpenURL(u, nil) }, "open"))
+		tools = append(tools, a.toolButton(cx, lucide.ExternalLink, tr.OpenUmami(), nil, func() { cx.OpenURL(u, nil) }, "open"))
 	}
-	return bar(cx, append(nav, a.refreshButton(cx))...)
-}
-
-// backButton returns to the list: a ghost button whose chevron sits close
-// to the bar's edge.
-func (a *app) backButton(cx *core.Scope) core.Node {
-	tr := msgsOf(cx)
-	colors := ui.ColorsOf(cx)
-	return base.Button{
-		Label: tr.Websites(), TestID: "back",
-		OnPress: func(core.PressEvent) { a.back() },
-		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2,
-			Height: core.Pt(ui.ButtonHeight), Padding: core.Edges{Left: 2, Right: inset}, CornerRadius: 6},
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Hover:  &core.Style{Background: colors.Hover()},
-				Active: &core.Style{Background: colors.Pressed()},
-			}
-		},
-		Children: []core.Node{
-			ui.Icon(lucide.ChevronLeft, 16, colors.Muted),
-			ui.Text(tr.Websites(), 13, ui.Regular, colors.Text),
-		},
-	}
+	return tools
 }
 
 func (a *app) detail(cx *core.Scope, s *site) core.Node { return a.detailView(cx, s, false) }
 
-// detailView is a site's page: in the panel one column, in the window (wide) its breakdowns side by side, wrapping as the window narrows.
+// detailView is a site's page under the list's bar: in the panel one column with the way back, in the window (wide) its breakdowns side by side, wrapping as the window narrows.
 func (a *app) detailView(cx *core.Scope, s *site, wide bool) core.Node {
 	tr := msgsOf(cx)
 	colors := ui.ColorsOf(cx)
@@ -61,9 +38,16 @@ func (a *app) detailView(cx *core.Scope, s *site, wide bool) core.Node {
 			func(x string) core.Node { return favicon(cx, x, 14) }),
 		breakdown(cx, tr.Countries(), tr.Visitors(), "country", s.countries, a.liveOf(s, s.liveCountries), s.pages == nil && s.detailErr == nil, flag),
 	}
+	name := oneLine(ui.Text(s.Name, 17, ui.Semibold, colors.Text))
+	name.Role = core.RoleHeader
+	heading := row(8, name, a.liveBadge(cx, s.active, true))
+	heading.Style.FlexShrink = 1
+	title := []core.Node{favicon(cx, s.Domain, 28), heading, ui.Spacer{}}
+	if !wide {
+		title = append([]core.Node{ui.IconButton{Icon: lucide.ChevronLeft, Label: tr.Websites(), TestID: "back", OnPress: a.back}}, title...)
+	}
 	children := []core.Node{
-		row(10, favicon(cx, s.Domain, 28),
-			row(8, oneLine(ui.Text(s.Name, 17, ui.Semibold, colors.Text)), a.liveBadge(cx, s.active, true))),
+		row(10, append(title, a.siteTools(cx, s)...)...),
 		a.tagFilter(cx, s),
 		a.metricsGrid(cx, a.shown(s)),
 		a.chart(cx, a.shown(s)),

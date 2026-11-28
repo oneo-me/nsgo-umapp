@@ -240,8 +240,11 @@ type app struct {
 	cfLoading  bool
 	cfErr      error
 	cfTracking string
+	cfChosen   string // the website of the Cloudflare accounts Add adds
 	// copied is the ID of the website whose tracking code was copied last, while its page shows.
 	copied string
+	// asking is the alert the panel shows in its own page, while it asks (view.go).
+	asking *asked
 
 	// The manage page's website, the page it returns to, and its fields until saved (manage.go).
 	managed    website
@@ -769,7 +772,7 @@ func (a *app) startAddTo(id string) {
 		a.addAcct = a.cfg.Accounts[0].ID
 	}
 	a.addName, a.addDomain, a.addErr, a.copied = "", "", "", ""
-	a.cfSites, a.cfErr, a.cfTracking = nil, nil, ""
+	a.cfSites, a.cfErr, a.cfTracking, a.cfChosen = nil, nil, "", ""
 	a.page = pageAdd
 	a.invalidate()
 	a.loadCloudflareSites()
@@ -803,7 +806,7 @@ func (a *app) setAddAccount(id string) {
 		return
 	}
 	a.addAcct, a.addErr = id, ""
-	a.cfSites, a.cfErr = nil, nil
+	a.cfSites, a.cfErr, a.cfChosen = nil, nil, ""
 	a.invalidate()
 	a.loadCloudflareSites()
 }

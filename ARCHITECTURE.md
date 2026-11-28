@@ -26,8 +26,8 @@ Umapp is a native macOS menu bar application, built for Apple silicon, an iPhone
 | `apps/server/migrations/` | D1's schema: websites, whether the Worker tracks each through its routes, and their events. |
 | `apps/server/scripts/deploy.mjs` | `npm run deploy`: the account, the D1 database and its migrations, the Worker with an API key the first time and a Cloudflare token once, the account's sites to track, and Umapp on this Mac. |
 | `apps/server/scripts/sites.mjs` | What `deploy.mjs` decides without I/O: zones, routes, the sites chosen, and the routes and websites that changes. |
-| `apps/umapp/view.go` | List, header, summary and sparklines; the shortcuts the panel and the window share. |
-| `apps/umapp/window.go` | The main window: the panel's list in a sidebar beside the page of the website chosen there, wide. |
+| `apps/umapp/view.go` | List, header, summary and sparklines; the shortcuts the panel and the window share; the panel's alerts, in its own page, as a system alert would hide it. |
+| `apps/umapp/window.go` | The main window: the panel's range and tools in its own title bar, over a card of the panel's list in a sidebar beside the page of the website chosen there, wide. |
 | `apps/umapp/detail.go` | One website's tag filter, metrics, chart and breakdowns, with favicons and flags. |
 | `apps/umapp/settings.go` | Accounts, each one's page to connect, edit or disconnect it and list its websites, and menu bar options. |
 | `apps/umapp/add.go` | Adding a website. |

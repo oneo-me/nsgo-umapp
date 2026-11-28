@@ -380,6 +380,26 @@ func TestOnboarding(t *testing.T) {
 	}
 }
 
+func TestSiteKeepsThePanelsBar(t *testing.T) {
+	a := testApp(t, newFake())
+	a.refresh()
+	tt := build(t, a)
+	tt.WaitUntil(5*time.Second, func() bool { return a.loading == 0 })
+	tt.Press("b")
+	if a.page != pageSite || a.open != "b" {
+		t.Fatalf("page %v, open %q", a.page, a.open)
+	}
+	for _, id := range []string{"range", "add", "refresh", "settings", "back", "manage", "detail-b"} {
+		if len(tt.Query(id)) == 0 {
+			t.Errorf("no %q on the website's page", id)
+		}
+	}
+	tt.Press("back")
+	if a.page != pageSites {
+		t.Errorf("back: page %v", a.page)
+	}
+}
+
 func TestSettings(t *testing.T) {
 	a := testApp(t, newFake())
 	a.refresh()
@@ -1056,8 +1076,12 @@ func TestWindowShowsWebsitesBesideTheirPages(t *testing.T) {
 			t.Errorf("no %q in %q", s, tt.Texts())
 		}
 	}
-	if len(tt.Query("sidebar-header >> range")) == 0 || len(tt.Query("content-header >> range")) != 0 {
-		t.Error("the range is not at the end of the sidebar's bar")
+	if len(tt.Query("window-header >> range")) == 0 || len(tt.Query("window-header >> window-add")) == 0 ||
+		len(tt.Query("window-header >> window-settings")) == 0 || len(tt.Query("window-header >> refresh")) == 0 {
+		t.Error("the title bar misses the panel's tools")
+	}
+	if len(tt.Query("window-header >> window-name")) == 0 {
+		t.Error("the title bar misses the app's name")
 	}
 	if len(tt.Query("role:adjustable")) != 0 {
 		t.Error("the sidebar resizes")
@@ -1070,7 +1094,10 @@ func TestWindowShowsWebsitesBesideTheirPages(t *testing.T) {
 	if !tt.hasText("Personal blog") || !tt.hasText("Pages") {
 		t.Errorf("the site's page is missing: %q", tt.Texts())
 	}
-	tt.Press("window-manage")
+	if len(tt.Query("back")) != 0 {
+		t.Error("the window's website page offers the way back")
+	}
+	tt.Press("manage")
 	if a.page != pageManage || a.managed.ID != "b" || len(tt.Query("manage")) == 0 {
 		t.Errorf("manage: page %v, managed %+v", a.page, a.managed)
 	}
@@ -1158,10 +1185,25 @@ func TestAddFromCloudflare(t *testing.T) {
 	if len(tt.Query("track-msime.app")) != 1 || len(tt.Query("track-acme.dev")) != 0 || len(tt.Query("track-taken.dev")) != 0 {
 		t.Fatalf("offered %q", tt.Texts())
 	}
+	if len(tt.Query("add-account-choice")) != 1 {
+		t.Error("a single account is not offered to choose")
+	}
 	if !tt.hasText("On Cloudflare") || !tt.hasText("Metasequoia") || !tt.hasText("Another website") {
 		t.Errorf("texts %q", tt.Texts())
 	}
 	tt.Press("track-msime.app")
+	if a.cfChosen != "msime.app" || a.page != pageAdd {
+		t.Fatalf("choosing a website: chosen %q, page %v", a.cfChosen, a.page)
+	}
+	tt.Type("domain", "x")
+	if a.cfChosen != "" {
+		t.Fatal("typing a domain keeps the website chosen")
+	}
+	tt.Press("track-msime.app")
+	if a.cfChosen != "msime.app" || a.addDomain != "" {
+		t.Fatalf("choosing again: chosen %q, domain %q", a.cfChosen, a.addDomain)
+	}
+	tt.Press("add-website")
 	tt.WaitUntil(5*time.Second, func() bool { return a.page == pageManage && !a.checking && a.loading == 0 })
 	if a.managed.Domain != "msime.app" || !a.managed.AutoTrack || tt.hasText("<script") {
 		t.Errorf("managed %+v, texts %q", a.managed, tt.Texts())
@@ -1474,5 +1516,36 @@ func TestConfigMigrates(t *testing.T) {
 	none.migrate()
 	if len(none.Accounts) != 0 {
 		t.Errorf("an endpoint without a key made an account: %+v", none)
+	}
+}
+
+func TestPanelAsksInItsOwnPage(t *testing.T) {
+	a := testApp(t, newFake())
+	a.refresh()
+	tt := &tester{App: nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		cx.SetLocale("en")
+		a.attach(cx)
+		return a.panelRoot(cx)
+	}, nsgotest.Size(panelWidth, panelHeight)), a: a}
+	tt.WaitUntil(5*time.Second, func() bool { return a.loading == 0 })
+	tt.OnAlert = func(core.AlertConfig) int {
+		t.Error("the panel shows a system alert, which hides it")
+		return 0
+	}
+	tt.Press("b")
+	tt.Press("manage")
+	tt.Press("delete-site")
+	if len(tt.Query("alert")) == 0 {
+		t.Fatalf("no alert in the panel: %q", tt.Texts())
+	}
+	tt.Press("alert-Cancel")
+	if a.asking != nil || a.site("b") == nil {
+		t.Fatal("cancelling deletes or keeps asking")
+	}
+	tt.Press("delete-site")
+	tt.Press("alert-Delete")
+	tt.WaitUntil(5*time.Second, func() bool { return !a.deleting && a.loading == 0 })
+	if a.site("b") != nil || a.page != pageSites {
+		t.Errorf("page %v, b %v", a.page, a.site("b"))
 	}
 }

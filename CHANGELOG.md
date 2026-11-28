@@ -3,11 +3,14 @@
 ## [Unreleased]
 
 - Connect several Umami servers and keys at once under Accounts in settings, their websites in one list and each account's under its own page.
-- Show the window's sidebar over the system's sidebar material.
+- Show the panel's range and tools in the window's title bar, Umapp's name at its center, over a rounded card of the panel's list beside the website chosen there.
+- Keep the panel's bar over a website's page, its way back beside its name.
+- Choose a website of the Cloudflare accounts before Add adds it, and the account to add to even when there is one.
 - Show the menu bar's panel on Liquid Glass.
 - Scroll the window's sidebar when its websites outgrow it.
 - Show NSGo's own scroll bars, which appear under the pointer and drag, in place of thin ones drawn over them.
 - Stop the window opened from the panel's bar closing at the first click in it.
+- Ask before deleting a website inside the panel, whose system alert hid it and could not be answered.
 
 ## [0.2026.5] - 2026-11-18
 

@@ -50,10 +50,9 @@ func (a *app) root(cx *core.Scope) core.Node {
 				case a.page == pageManage:
 					return a.managePage(cx)
 				case a.page == pageSite && a.site(a.open) != nil:
-					return a.region(a.detailKey, func(cx *core.Scope) core.Node {
-						s := a.site(a.open)
-						return core.View{Style: ui.FillRest, Children: []core.Node{a.detailHeader(cx, s), a.detail(cx, s)}}
-					})
+					return core.View{Style: ui.FillRest, Children: []core.Node{a.header(cx), a.region(a.detailKey, func(cx *core.Scope) core.Node {
+						return a.detail(cx, a.site(a.open))
+					})}}
 				default:
 					return a.region(a.listContentKey, func(cx *core.Scope) core.Node {
 						return core.View{Style: ui.FillRest, Children: []core.Node{a.header(cx), a.list(cx)}}
@@ -147,7 +146,64 @@ func (a *app) panelRoot(cx *core.Scope) core.Node {
 		Style: core.Style{Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0),
 			PointerEvents: core.PointerEventsNone, BackdropFilters: []core.Filter{core.Blur(24)}, GlassEffect: core.GlassRegular},
 		StyleFunc: func() core.Style { return core.Style{Background: ui.Alpha(colors.Surface(), 0.12)} }}
-	return core.View{Style: ui.FillRest, Children: []core.Node{glass, a.root(cx)}}
+	return core.View{Style: ui.FillRest, Children: []core.Node{glass, a.root(cx), a.region(func() string { return fmt.Sprint(a.asking != nil) }, a.panelAlert)}}
+}
+
+// asked is an alert the panel shows in its own page, and what to do with the label of the action chosen.
+type asked struct {
+	alert base.AlertDialog
+	done  func(label string)
+}
+
+// showAlert asks with an alert: in the panel's page there, as a system alert would take the panel's focus and hide it, alert and all; elsewhere the system's.
+func (a *app) showAlert(cx *core.Scope, d base.AlertDialog, done func(label string)) {
+	if !glassKey.Use(cx) {
+		base.ShowAlertDialog(cx, d, done)
+		return
+	}
+	a.asking = &asked{d, done}
+	a.invalidate()
+}
+
+// answer closes the panel's alert with the label of the action chosen, empty for none.
+func (a *app) answer(label string) {
+	q := a.asking
+	if q == nil {
+		return
+	}
+	a.asking = nil
+	a.invalidate()
+	if q.done != nil {
+		q.done(label)
+	}
+}
+
+// panelAlert is the alert the panel asks with, while it asks.
+func (a *app) panelAlert(cx *core.Scope) core.Node {
+	q := a.asking
+	if q == nil {
+		return core.Group(nil)
+	}
+	actions := make([]ui.AlertAction, 0, len(q.alert.Actions))
+	for _, act := range q.alert.Actions {
+		label := act.Label
+		action := ui.AlertAction{Text: label, Role: act.Role, Variant: ui.ButtonPrimary, TestID: "alert-" + label,
+			OnPress: func() { a.answer(label) }}
+		switch act.Role {
+		case core.AlertCancel:
+			action.Variant = ui.ButtonSecondary
+		case core.AlertDestructive:
+			action.Variant = ui.ButtonDanger
+		}
+		actions = append(actions, action)
+	}
+	return ui.AlertDialog{TestID: "alert", Title: q.alert.Title, Description: q.alert.Description, Actions: actions,
+		Open: live(a, func() bool { return a.asking == q }),
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if !open && a.asking == q {
+				a.answer("")
+			}
+		}}
 }
 
 // seeThrough reports whether what is behind the page shows through it: a window material, or the panel's glass.

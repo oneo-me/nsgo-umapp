@@ -105,7 +105,7 @@ func (a *app) warnDeleted(cx *core.Scope, w website, warning string) {
 		return
 	}
 	tr := msgsOf(cx)
-	base.ShowAlertDialog(cx, base.AlertDialog{
+	a.showAlert(cx, base.AlertDialog{
 		Title:       tr.DeletedWithWarning(w.Name),
 		Description: warning,
 		Actions:     []core.AlertAction{{Label: tr.Ok(), Role: core.AlertCancel}},
@@ -116,7 +116,7 @@ func (a *app) warnDeleted(cx *core.Scope, w website, warning string) {
 func (a *app) confirmDelete(cx *core.Scope) {
 	tr := msgsOf(cx)
 	del := tr.Delete()
-	base.ShowAlertDialog(cx, base.AlertDialog{
+	a.showAlert(cx, base.AlertDialog{
 		Title:       tr.DeleteTitle(a.managed.Name),
 		Description: tr.DeleteBody(),
 		Actions: []core.AlertAction{
@@ -139,7 +139,7 @@ func (a *app) confirmDeleteSite(cx *core.Scope, id string) {
 	tr := msgsOf(cx)
 	del := tr.Delete()
 	w := s.website
-	base.ShowAlertDialog(cx, base.AlertDialog{
+	a.showAlert(cx, base.AlertDialog{
 		Title:       tr.DeleteTitle(w.Name),
 		Description: tr.DeleteBody(),
 		Actions: []core.AlertAction{

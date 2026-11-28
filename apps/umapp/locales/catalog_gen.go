@@ -172,7 +172,6 @@ const (
 	textFromLinkHint
 	textOpenWindow
 	textChooseWebsite
-	textToggleSidebar
 	numTexts
 )
 
@@ -280,7 +279,6 @@ var keyOfText = [numTexts]string{
 	"fromLinkHint",
 	"openWindow",
 	"chooseWebsite",
-	"toggleSidebar",
 }
 
 // textsEn are the messages without arguments in en.
@@ -385,8 +383,7 @@ var textsEn = i18n.NewTexts(""+
 	"Filled in from a link"+
 	"Check that the endpoint is your server, then connect."+
 	"Open Window"+
-	"Choose a website to see its visitors."+
-	"Show or Hide the Sidebar",
+	"Choose a website to see its visitors.",
 	[]uint16{
 		5,
 		5,
@@ -489,7 +486,6 @@ var textsEn = i18n.NewTexts(""+
 		53,
 		11,
 		37,
-		24,
 	})
 
 // textsZhHans are the messages without arguments in zh-Hans.
@@ -594,8 +590,7 @@ var textsZhHans = i18n.NewTexts(""+
 	"已从链接填入"+
 	"确认地址是你自己的服务器后再连接。"+
 	"打开窗口"+
-	"选择一个网站，查看它的访客。"+
-	"显示或隐藏边栏",
+	"选择一个网站，查看它的访客。",
 	[]uint16{
 		5,
 		5,
@@ -698,7 +693,6 @@ var textsZhHans = i18n.NewTexts(""+
 		51,
 		12,
 		42,
-		21,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -1653,10 +1647,3 @@ func ChooseWebsite(cx *core.Scope) string { return For(cx).ChooseWebsite() }
 
 // ChooseWebsite is the package's ChooseWebsite in the language of msgs.
 func (msgs Messages) ChooseWebsite() string { return msgs.text(textChooseWebsite) }
-
-// ToggleSidebar says "Show or Hide the Sidebar"
-// in the language the app shows under cx.
-func ToggleSidebar(cx *core.Scope) string { return For(cx).ToggleSidebar() }
-
-// ToggleSidebar is the package's ToggleSidebar in the language of msgs.
-func (msgs Messages) ToggleSidebar() string { return msgs.text(textToggleSidebar) }

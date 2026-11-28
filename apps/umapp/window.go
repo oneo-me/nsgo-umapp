@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 )
@@ -16,25 +17,63 @@ const (
 	sidebarWidth = panelWidth
 )
 
-// windowRoot is the main window: the panel's list in a sidebar beside the page of the website chosen there, wider. Both follow the same state, so a website chosen here is the panel's too.
+// The main window's card: its margin from the window's edges and the title bar, and its corners.
+const (
+	cardInset  = 6
+	cardRadius = 10
+)
+
+// windowRoot is the main window: a title bar of the panel's tools, the app's name at its center, over a card of the panel's list in a sidebar beside the page of the website chosen there, wider. Both follow the same state, so a website chosen here is the panel's too.
 func (a *app) windowRoot(cx *core.Scope) core.Node {
 	a.bindKeys(cx)
-	tr := msgsOf(cx)
-	open := core.NewSignal(cx, true)
-	return ui.SidebarShell{TestID: "window",
-		Open: open.Get, OnOpenChange: open.Set, ToggleLabel: tr.ToggleSidebar(),
-		DefaultWidth: sidebarWidth, MinWidth: sidebarWidth, Fixed: true,
-		SidebarActions: []core.Node{a.region(a.windowRangeKey, a.windowRange)},
-		Sidebar:        []core.Node{a.region(a.sidebarKey, a.windowSidebar)},
-		SidebarFooter: []core.Node{
-			a.toolButton(cx, lucide.Plus, tr.AddWebsite(), live(a, func() bool { return !a.configured() }), a.startAdd, "window-add"),
-			ui.Spacer{},
-			a.toolButton(cx, lucide.Settings, tr.Settings(), nil, a.showSettings, "window-settings"),
-		},
-		Header:  []core.Node{a.region(a.pageKey, a.windowTitle)},
-		Actions: []core.Node{a.region(a.windowActionsKey, a.windowActions)},
-		Content: []core.Node{a.region(a.pageKey, a.windowContent)},
+	if desktop.IsAvailable(cx) {
+		desktop.SetTitleBar(cx, desktop.TitleBarHidden, ui.HeaderHeight)
 	}
+	colors := ui.ColorsOf(cx)
+	return core.View{TestID: "window", Style: ui.FillRest, StyleFunc: func() core.Style {
+		return core.Style{Background: ui.Chrome(cx), Color: colors.Text()}
+	}, Children: []core.Node{a.windowBar(cx), a.windowCard(cx)}}
+}
+
+// windowBar is the title bar, which drags the window: the range after the window's controls, the app's name at the center, and the panel's tools at the end.
+func (a *app) windowBar(cx *core.Scope) core.Node {
+	name := oneLine(ui.Text(msgsOf(cx).AppName(), 13, ui.Semibold, ui.ColorsOf(cx).Text))
+	name.Role, name.TestID = core.RoleHeader, "window-name"
+	title := core.View{Style: core.Style{Position: core.Absolute, Top: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0),
+		AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, PointerEvents: core.PointerEventsNone},
+		Children: []core.Node{name}}
+	return core.View{TestID: "window-header", Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+		StyleFunc: func() core.Style {
+			safe := core.Insets(cx)
+			bar := desktop.TitleBar(cx)
+			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: 0,
+				Height:  core.Pt(ui.ShellHeaderHeight(cx) + safe.Top),
+				Padding: core.Edges{Top: safe.Top, Left: gutter + bar.Left + safe.Left, Right: gutter + bar.Right + safe.Right}}
+		},
+		Children: []core.Node{
+			title,
+			a.region(a.windowRangeKey, a.windowRange),
+			ui.Spacer{},
+			a.region(a.windowRangeKey, a.windowActions),
+		}}
+}
+
+// windowCard floats the sidebar and the page on the window's chrome, as a rounded card with an edge and a shadow.
+func (a *app) windowCard(cx *core.Scope) core.Node {
+	colors := ui.ColorsOf(cx)
+	content := core.View{Style: ui.FillRest.Merge(core.Style{Direction: core.Row, CornerRadius: cardRadius, Overflow: core.Hidden}),
+		Children: []core.Node{
+			a.region(a.sidebarKey, a.windowSidebar),
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+				Children: []core.Node{a.region(a.pageKey, a.windowContent)}},
+		}}
+	return core.View{TestID: "window-card", Style: ui.FillRest.Merge(core.Style{CornerRadius: cardRadius,
+		Margin: core.Edges{Left: cardInset, Right: cardInset, Bottom: cardInset}}),
+		StyleFunc: func() core.Style {
+			return core.Style{Background: ui.Alpha(colors.Background(), 0.9), OutlineWidth: 1, OutlineColor: colors.Line(),
+				Shadows: []core.BoxShadow{ui.Shadow(0, 1, 2, 0, ui.Black(0.05)), ui.Shadow(0, 4, 16, 0, ui.Black(0.07))}}
+		},
+		Children: []core.Node{content}}
 }
 
 // sidebarKey changes as what the sidebar shows does: the list as the panel shows it, the website open, and each website's name and domain.
@@ -47,20 +86,26 @@ func (a *app) sidebarKey() string {
 	return b.String()
 }
 
-// windowSidebar is the panel's list: the totals, then every website with its trend and counts, the one open selected.
+// windowSidebar is the panel's list at the panel's width: the totals, then every website with its trend and counts, the one open selected.
 func (a *app) windowSidebar(cx *core.Scope) core.Node {
 	if !a.configured() {
-		return core.View{}
+		return core.Group(nil)
 	}
+	colors := ui.ColorsOf(cx)
+	var list core.Node
 	if len(a.sites) == 0 {
-		return core.View{Style: core.Style{FlexGrow: 1, Padding: core.Symmetric(0, gutter-inset)}, Children: []core.Node{a.list(cx)}}
+		list = core.View{Style: core.Style{FlexGrow: 1, Padding: core.All(gutter - inset)}, Children: []core.Node{a.list(cx)}}
+	} else {
+		rows := []core.Node{a.summary(cx), a.listHeading(cx)}
+		for _, s := range a.ordered() {
+			rows = append(rows, a.sidebarSite(cx, s))
+		}
+		list = ui.ScrollView{Style: ui.FillRest, TestID: "window-sites", EdgeColor: edgeColor(cx),
+			ContentStyle: core.Style{Gap: 1, Padding: core.All(gutter - inset)}, Children: rows}
 	}
-	rows := []core.Node{a.summary(cx), a.listHeading(cx)}
-	for _, s := range a.ordered() {
-		rows = append(rows, a.sidebarSite(cx, s))
-	}
-	return ui.ScrollView{Style: ui.FillRest, TestID: "window-sites", EdgeColor: edgeColor(cx),
-		ContentStyle: core.Style{Gap: 1, Padding: core.Symmetric(0, gutter-inset)}, Children: rows}
+	return core.View{Style: core.Style{Width: core.Pt(sidebarWidth), MinWidth: core.Pt(sidebarWidth), FlexShrink: 0, Borders: core.Edges{Right: 1}},
+		StyleFunc: func() core.Style { return core.Style{BorderColor: colors.Line()} },
+		Children:  []core.Node{list}}
 }
 
 func (a *app) sidebarSite(cx *core.Scope, s *site) core.Node {
@@ -97,64 +142,27 @@ func (a *app) showOverview() {
 	a.invalidate()
 }
 
-// windowTitle names the page the window shows.
-func (a *app) windowTitle(cx *core.Scope) core.Node {
-	tr := msgsOf(cx)
-	colors := ui.ColorsOf(cx)
-	title := tr.Websites()
-	switch {
-	case !a.configured():
-		title = tr.ConnectTitle()
-	case a.page == pageSettings:
-		title = tr.SettingsTitle()
-	case a.page == pageAccount:
-		title = a.accountTitle(cx)
-	case a.page == pageAdd:
-		title = tr.AddWebsite()
-	case a.page == pageManage:
-		title = a.managed.Name
-	case a.page == pageSite && a.site(a.open) != nil:
-		title = a.site(a.open).Name
-	}
-	text := oneLine(ui.Text(title, 13, ui.Semibold, colors.Text))
-	text.Role = core.RoleHeader
-	return text
-}
-
 func (a *app) windowRangeKey() string { return fmt.Sprint(a.configured()) }
 
-// windowRange is the range the sidebar's list and the website's page show, at the end of the sidebar's bar.
+// windowRange is the range the sidebar's list and the website's page show, at the start of the title bar as in the panel's bar.
 func (a *app) windowRange(cx *core.Scope) core.Node {
 	if !a.configured() {
-		return core.View{}
+		return core.Group(nil)
 	}
 	return row(0, a.rangeControl(cx))
 }
 
-func (a *app) windowActionsKey() string {
-	dashboard := false
-	if s := a.site(a.open); s != nil {
-		dashboard = a.dashboardOf(s.website) != ""
-	}
-	return fmt.Sprint(a.pageKey(), dashboard)
-}
-
-// windowActions are the content's tools: refresh for the lists and charts, and a website's settings and Umami page on its own.
+// windowActions are the panel's tools at the end of the title bar: adding a website, refresh and settings.
 func (a *app) windowActions(cx *core.Scope) core.Node {
+	if !a.configured() {
+		return core.Group(nil)
+	}
 	tr := msgsOf(cx)
-	if !a.configured() || a.page != pageSites && a.page != pageSite {
-		return core.View{}
-	}
-	var nodes []core.Node
-	if s := a.site(a.open); a.page == pageSite && s != nil {
-		id := s.ID
-		nodes = append(nodes, a.toolButton(cx, lucide.SlidersHorizontal, tr.WebsiteSettings(), nil, func() { a.manageSite(id) }, "window-manage"))
-		if u := a.dashboardOf(s.website); u != "" {
-			nodes = append(nodes, a.toolButton(cx, lucide.ExternalLink, tr.OpenUmami(), nil, func() { cx.OpenURL(u, nil) }, "window-open"))
-		}
-	}
-	nodes = append(nodes, a.refreshButton(cx))
-	return row(4, nodes...)
+	return row(4,
+		a.toolButton(cx, lucide.Plus, tr.AddWebsite(), nil, a.startAdd, "window-add"),
+		a.refreshButton(cx),
+		a.toolButton(cx, lucide.Settings, tr.Settings(), nil, a.showSettings, "window-settings"),
+	)
 }
 
 // windowContent is the page the panel would show, without the panel's own bars, and a site's page laid out wide.
